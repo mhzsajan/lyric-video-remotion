@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, Audio, staticFile, useCurrentFrame, useVideoConfig, delayRender, continueRender } from "remotion";
-import { styleFor, jitterFor, positionFor, sizeFor } from "./animations.js";
+import { styleFor, jitterFor, positionFor, sizeFor, colorFor } from "./animations.js";
 import { buildMixPlan } from "./mix.js";
 import { widthEm } from "./width-model.mjs";
 import { wordTimings } from "./word-timing.js";
@@ -115,8 +115,11 @@ const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 const easeOut = (t) => 1 - Math.pow(1 - clamp01(t), 3);
 const easeIn = (t) => Math.pow(clamp01(t), 3);
 
-const ENTER = 0.34; // seconds
-const EXIT = 0.28;
+// Entry is short so even 0.5s cues become readable quickly.
+// Exit is a HARD CUT at cue.end (no early fade) so end timing is respected
+// exactly — words disappear at the timed end, not before it.
+const ENTER = 0.18; // seconds
+const EXIT = 0;
 
 // -- word-by-word animation (--word-anim) ------------------------------------
 //
@@ -192,7 +195,7 @@ export function wordState(mode, start, end, t, st) {
  */
 function animatedWords(text, opts) {
   const { seed, index, anim, sizeMode, sizeVar, t, cueTime, cueEnd,
-          letterAnim, letterSizeVar } = opts;
+          letterAnim, letterSizeVar, colorMode } = opts;
   const words = wordTimings({ text, time: cueTime, end: cueEnd });
   if (words.length === 0) return text;
 
@@ -213,6 +216,8 @@ function animatedWords(text, opts) {
       sizeMode === "word"
         ? (sizeFor(seed, index, amount, "w" + i) * 100).toFixed(2) + "%"
         : null;
+    // Per-word color (when no per-letter coloring is active).
+    const wordColor = colorMode ? colorFor(seed, index * 100 + i, colorMode) : null;
     return (
       <React.Fragment key={i}>
         {i > 0 ? " " : null}
@@ -222,12 +227,14 @@ function animatedWords(text, opts) {
             // inline span the transform would apply to the whole line.
             display: "inline-block",
             ...(pct ? { fontSize: pct } : {}),
+            ...(wordColor && !(letterAnim && letterAnim !== "off") ? { color: wordColor } : {}),
             ...ws,
           }}
         >
           {letterNodes(w.text, {
             seed, wordIndex: index, letterIndexBase: i,
             letterSizeVar, letterAnim, t, wordStart: w.start, wordEnd: w.end,
+            colorMode, cueIndex: index, wordIdx: i,
           })}
         </span>
       </React.Fragment>
@@ -284,14 +291,21 @@ export function letterState(mode, elapsed, letterIndex) {
  */
 function letterNodes(text, opts) {
   const { seed, wordIndex, letterIndexBase, letterSizeVar, letterAnim, t,
-          wordStart } = opts;
+          wordStart, colorMode, cueIndex, wordIdx } = opts;
   const sizeOn = Number(letterSizeVar) > 0;
   const animOn = letterAnim && letterAnim !== "off";
-  if (!sizeOn && !animOn) return text;
+  const colorOn = !!colorMode;
+  if (!sizeOn && !animOn && !colorOn) return text;
 
   const letters = splitGraphemes(text);
   // Nothing to vary in a single grapheme, and animating it would be a no-op.
-  if (letters.length < 2) return text;
+  if (letters.length < 2) {
+    if (colorOn) {
+      const c = colorFor(seed, (cueIndex ?? wordIndex) * 1000 + (wordIdx ?? letterIndexBase) * 40, colorMode);
+      return c ? <span style={{ color: c }}>{text}</span> : text;
+    }
+    return text;
+  }
 
   const elapsed = t - (wordStart ?? t);
   // letterIndexBase keeps the seed distinct from the word's own key, so the
@@ -305,6 +319,10 @@ function letterNodes(text, opts) {
       if (pct) style.fontSize = pct;
     }
     if (animOn) Object.assign(style, letterState(letterAnim, elapsed, i));
+    if (colorOn) {
+      const c = colorFor(seed, (cueIndex ?? wordIndex) * 1000 + (wordIdx ?? letterIndexBase) * 40 + i, colorMode);
+      if (c) style.color = c;
+    }
     return (
       <span
         key={i}
@@ -324,9 +342,10 @@ function letterNodes(text, opts) {
  * Exported so the still/contact-sheet renderer can reuse it without React.
  */
 export function cueStyle(style, p, q, j) {
-  // p = 0..1 through the entrance, q = 0..1 through the exit, j = 0..1 jitter
+  // p = 0..1 through the entrance, q = 0..1 through the exit, j = 0..1 jitter.
+  // EXIT=0 means a hard cut at the cue end (respect the timed end exactly).
   const inE = easeOut(p);
-  const outE = easeIn(q);
+  const outE = EXIT > 0 ? easeIn(q) : (q > 0 ? 1 : 0);
   const opacity = Math.min(inE, outE);
   const s = { opacity, transform: "", filter: "", clipPath: undefined };
 
@@ -448,7 +467,8 @@ const MODE_DEFAULT_UNIT = "word";
  * convention puts them.
  */
 function geometry(place, position, W, H) {
-  const top = { top: 24, center: 56, bottom: 70 }[position || "center"];
+  // Stage-safe: keep lyrics out of the bottom 25% of frame.
+  const top = { top: 20, center: 40, bottom: 40 }[position || "center"];
   switch (place) {
     case "horizontal":
       return { kind: "band", left: 11, width: 64, top, align: "left", prevScale: 0.7 };
@@ -458,9 +478,9 @@ function geometry(place, position, W, H) {
       // characters) does not become eight lines tall.
       return { kind: "band", left: 25, width: 50, top, align: "center", prevScale: 0.72 };
     case "center":
-      // Centred on the frame rather than hung from a fixed top, which is what
-      // the flexbox version did and what "center" means.
-      return { kind: "centre", left: 8, width: 84, top: 50, align: "center", prevScale: 0.62 };
+      // Centred block. Kept above the lower 25% so stage backdrops (screen
+      // mounted high) don't cut lyrics off.
+      return { kind: "centre", left: 8, width: 84, top: 42, align: "center", prevScale: 0.62 };
     case "roam":
     default:
       return { kind: "roam", align: "center", prevScale: 0.8 };
@@ -610,7 +630,9 @@ function renderCue(cueObj, isPrev, life) {
   // "the whole line arrives at once" is the point of the phrase unit, and
   // popping the letters one at a time would be the word unit wearing a
   // different hat.
-  const spans = unitIsWord && (anim !== "off" || lAnim !== "off" || Number(letterVar) > 0);
+  // Always use per-word spans when color mode is on so we can color per word/letter
+  // (never whole sentence) and keep word movement.
+  const spans = !!colorMode || (unitIsWord && (anim !== "off" || lAnim !== "off" || Number(letterVar) > 0));
 
   let size = fontSize;
   if (spans) {
@@ -626,10 +648,10 @@ function renderCue(cueObj, isPrev, life) {
   const content = spans
     ? animatedWords(cueObj.text, {
         seed: master, index: cueObj.index, anim, sizeMode, sizeVar, t,
-        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim, letterSizeVar: letterVar,
+        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode,
       })
     : sizeMode === "word"
-      ? wordSpans(cueObj.text, master, cueObj.index, Number(sizeVar) || 0)
+      ? wordSpans(cueObj.text, master, cueObj.index, Number(sizeVar) || 0, colorMode)
       : cueObj.text;
 
   // Banded and centred placements have a bounded width, so they wrap and need
@@ -638,11 +660,18 @@ function renderCue(cueObj, isPrev, life) {
   const bandWidth = g.kind === "roam" ? 60 : g.width;
   const shown = g.kind === "roam" ? size : fit(cueObj.text, size, bandWidth);
 
+    // `--color random|palette|hue` picks deterministic bright colors.
+  // Per-word / per-letter coloring (not whole sentence) when a color mode is on.
+  const COLOR_MODES = new Set(["random", "palette", "hue", "on", "true"]);
+  const isColorMode = COLOR_MODES.has(String(color));
+  const colorMode = isColorMode ? String(color) : null;
+  const resolvedColor = isColorMode ? "#ffffff" : color;
+
   const base = {
     fontFamily: FONT_FAMILY,
     fontWeight: 700,
     ...(LEGACY_FONT_FAMILY ? { fontWeight: 400 } : {}),
-    color,
+    color: resolvedColor,
     textShadow: shadow,
     fontSize: shown,
     lineHeight: 1.32,
@@ -656,7 +685,10 @@ function renderCue(cueObj, isPrev, life) {
   // positioned box let glow's scale() overwrite the box's own translate(-50%,
   // -50%) and the block hung off the right edge of the frame; the same
   // overwrite took the band's top offset with it.
-  const inner = { ...cueStyle(pickedFor(cueObj.index), since / ENTER, until / EXIT, jitterFor(master, cueObj.index)), display: "inline-block" };
+  const driftX = Math.sin(t * 0.9 + cueObj.index * 1.7) * 10;
+  const driftY = Math.cos(t * 0.7 + cueObj.index * 1.1) * 6;
+  const cs = cueStyle(pickedFor(cueObj.index), since / ENTER, until / EXIT, jitterFor(master, cueObj.index));
+  const inner = { ...cs, transform: [cs.transform, `translate(${driftX.toFixed(2)}px, ${driftY.toFixed(2)}px)`].filter(Boolean).join(" "), display: "inline-block" };
 
   const box =
     g.kind === "roam"

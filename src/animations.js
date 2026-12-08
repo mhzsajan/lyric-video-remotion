@@ -74,13 +74,10 @@ export function positionFor(seedText, index) {
   // also keeps every position meaningfully off-center, which reads better
   // than a hard clamp piling cues at 12%.
   const x = 32 + rnd() * 36;          // 32%..68% from left
-  // y: upper two-thirds, top-safe. Reference never put text in the bottom
-  // third. Band starts at 24% because a wrapped 2-line block (fontSize
-  // 13vh x 1.32 lineHeight x 2 = ~34vh) centered on a lower anchor pushed
-  // its top through the frame edge -- "Ritu"'s held chorus line lost
-  // 1000+ px of glow into the top 3 rows at y=19.6%. 24% covers the
-  // 2-line worst case (17vh half-height + glow); no song cue wraps to 3.
-  const y = 24 + rnd() * 42;           // 24%..66% from top
+  // y: keep in the upper/middle safe area. For stage/backdrop use the bottom
+  // ~25% may be physically hidden, so anchors stay high enough that a 1-2 line
+  // block does not spill below ~75% of frame height.
+  const y = 18 + rnd() * 28;           // 18%..46% from top
   return { x, y };
 }
 
@@ -109,6 +106,38 @@ export function sizeFor(seedText, index, amount, salt = "") {
     hashString("size:" + salt + "|" + seedText) + index * 374761393
   );
   return 1 - a + rnd() * 2 * a;
+}
+
+// Bright, readable-on-black palette for lyric overlays (Add/Screen friendly).
+export const PALETTE = [
+  "#FFFFFF",
+  "#FFE34D",
+  "#7DF9FF",
+  "#FF8AD8",
+  "#7CFF8A",
+  "#FFB347",
+  "#A7C7FF",
+  "#FF7A7A",
+  "#C3F53C",
+  "#FFD1F5",
+];
+
+/**
+ * Deterministic per-cue color. Returns null when mode is off/unknown so the
+ * caller keeps the configured base color.
+ * mode: "palette" (curated bright colors) | "hue" (any bright hue) | off
+ */
+export function colorFor(seedText, index, mode) {
+  if (!mode || mode === "off" || mode === "none" || mode === "false") return null;
+  const rnd = seededRandom(hashString("col:" + String(seedText)) + index * 1013904223);
+  if (mode === "random" || mode === "palette" || mode === "on" || mode === "true") {
+    return PALETTE[Math.floor(rnd() * PALETTE.length) % PALETTE.length];
+  }
+  if (mode === "hue") {
+    const h = Math.floor(rnd() * 360);
+    return `hsl(${h} 95% 72%)`;
+  }
+  return null;
 }
 
 export { seededRandom, hashString };
