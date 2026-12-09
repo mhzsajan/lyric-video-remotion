@@ -6,7 +6,28 @@ import { widthEm } from "./width-model.mjs";
 import { wordTimings } from "./word-timing.js";
 import { splitGraphemes, letterSizePct } from "./letters.js";
 import { TitleCard } from "./TitleCard.jsx";
-import { AUDIO_FILE, LEGACY_FONT_FILE, LEGACY_FONT_FAMILY, FONT_FILE, FONT_FAMILY_NAME } from "./lyrics.generated.js";
+import { AUDIO_FILE, LEGACY_FONT_FILE, LEGACY_FONT_FAMILY, FONT_FILE, FONT_FAMILY_NAME, ENERGY } from "./lyrics.generated.js";
+
+// RMS loudness (0..1) of the song, one value every 20 ms, when render.mjs ran
+// with --loudness. Empty otherwise, in which case everything falls back to
+// text-only heuristics. Embedded through lyrics.generated.js because ~15k
+// numbers do not fit on a Windows command line as props.
+const ENERGY_HOP = 0.02;
+const HAS_ENERGY = !!(ENERGY && ENERGY.length);
+const energyAt = (t) => {
+  if (!HAS_ENERGY) return 0;
+  const i = Math.floor(t / ENERGY_HOP);
+  return i >= 0 && i < ENERGY.length ? ENERGY[i] : 0;
+};
+const loudnessOver = (a, b) => {
+  if (!HAS_ENERGY || !(b > a)) return 0;
+  const i0 = Math.max(0, Math.floor(a / ENERGY_HOP));
+  const i1 = Math.min(ENERGY.length, Math.ceil(b / ENERGY_HOP));
+  if (i1 <= i0) return 0;
+  let s = 0;
+  for (let i = i0; i < i1; i++) s += ENERGY[i];
+  return s / (i1 - i0);
+};
 
 // Two ways a font gets here, and the difference between them is the whole
 // point of this file.
@@ -503,7 +524,11 @@ function animatedWords(text, opts) {
   // One accent word per colored line. ~1 line in 3 gets any colour at all, which
   // is the reference's density (it was 22% of text frames there). Long lines get
   // colour less often -- too many words with colour reads as noise.
-  const colorChance = words.length > 4 ? 0.28 : words.length > 2 ? 0.4 : 0.5;
+  // Section intensity: a loud chorus line gets more colour than a quiet verse
+  // line (0.5 = neutral when no loudness envelope is available).
+  const heat = HAS_ENERGY ? loudnessOver(cueTime, cueEnd) : 0.5;
+  const colorChance =
+    (words.length > 4 ? 0.28 : words.length > 2 ? 0.4 : 0.5) * (0.7 + heat * 0.6);
   const lineColored = !!colorMode && pseudo(index * 41 + 3) < colorChance;
   // EMPHASIS ENGINE: instead of a uniform random word, score each word by how
   // much it wants the accent -- length, line-final position, punctuation --
@@ -516,6 +541,8 @@ function animatedWords(text, opts) {
     if (i === words.length - 1) s += 1.5;
     if (/[?!॥]$/.test(txt)) s += 1;
     if (/[,;…]$/.test(txt)) s += 0.5;
+    // Sung loudness: the voice actually peaks on this word.
+    if (HAS_ENERGY) s += loudnessOver(w.start, w.end) * 2.5;
     return s + pseudo(index * 101 + i * 37) * 1.2;
   };
   const accentWord = lineColored

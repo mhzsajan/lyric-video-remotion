@@ -416,7 +416,7 @@ function readFontFamily(file) {
   }
 }
 
-function writeGenerated(lrcText, audioFile, legacy = null, seconds = 0, fontFile = null, fontFamilyName = null) {
+function writeGenerated(lrcText, audioFile, legacy = null, seconds = 0, fontFile = null, fontFamilyName = null, energy = null) {
   const esc = (s) =>
     s.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
   const body =
@@ -435,7 +435,11 @@ function writeGenerated(lrcText, audioFile, legacy = null, seconds = 0, fontFile
     "export const FONT_FAMILY_NAME = " + JSON.stringify(fontFamilyName || "") + ";\n" +
     "\n// Explicit duration in seconds, when render.mjs could not let the\n" +
     "// composition probe the audio. See AUDIO_SECONDS in render.mjs.\n" +
-    "export const AUDIO_SECONDS = " + (Number(seconds) || 0) + ";\n";
+    "export const AUDIO_SECONDS = " + (Number(seconds) || 0) + ";\n" +
+    "\n// RMS loudness envelope (0..1, one value every 20 ms) when --loudness is\n" +
+    "// used. Empty otherwise. Embedded here rather than passed as a prop because\n" +
+    "// it is ~15k numbers -- far past the Windows command-line limit.\n" +
+    "export const ENERGY = " + JSON.stringify(energy || []) + ";\n";
   fs.writeFileSync(GENERATED, body, "utf-8");
 }
 
@@ -824,11 +828,30 @@ async function run(audioPath, lrcPath) {
       "        Pass --length <seconds> to set the real duration.\n"
     );
   }
+  // --loudness: measure the song so emphasis can follow the actual singing and
+  // section intensity can follow the music, not just the text.
+  let energy = null;
+  if (has("--loudness")) {
+    const py = pythonCommand();
+    if (!py) {
+      console.error("  --loudness needs Python 3 on PATH (for scripts/audio_energy.py).");
+      process.exitCode = 1;
+      return;
+    }
+    const energyOut = path.join(HERE, "out", "energy.json");
+    fs.mkdirSync(path.dirname(energyOut), { recursive: true });
+    execFileSync(py.cmd, [path.join(HERE, "scripts", "audio_energy.py"), audioPath, energyOut], {
+      stdio: "inherit",
+      cwd: HERE,
+    });
+    energy = JSON.parse(fs.readFileSync(energyOut, "utf8")).rms;
+  }
+
   if (NO_AUDIO) {
-    writeGenerated(renderLrc, "", legacy, explicitSeconds, fontFile, fontFamilyName);
+    writeGenerated(renderLrc, "", legacy, explicitSeconds, fontFile, fontFamilyName, energy);
   } else {
     const audioName = copyAudio(audioPath);
-    writeGenerated(renderLrc, "/" + path.basename(audioName), legacy, explicitSeconds, fontFile, fontFamilyName);
+    writeGenerated(renderLrc, "/" + path.basename(audioName), legacy, explicitSeconds, fontFile, fontFamilyName, energy);
   }
 
   const outDir = path.join(HERE, "out");
@@ -1240,6 +1263,9 @@ if (BATCH) {
         "                     mov). Use #FFFFFF with --color \"#000000\" for\n" +
         "                     black-on-white.",
       "    --bpm <n>        song tempo; ties shake/glow/wave/drift to the beat",
+      "    --offset <s>     seconds to the first beat (aligns the beat grid)",
+      "    --loudness       measure the song's loudness so accents follow the\n" +
+        "                     hardest-sung words and intensity follows sections",
       "    --seed <text>    animation seed (default: title from the .lrc)",
       "    --batch <dir>    render every audio+.lrc pair in a folder",
       ""
