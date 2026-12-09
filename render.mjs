@@ -862,6 +862,10 @@ async function run(audioPath, lrcPath) {
   const seed = flag("--seed") || parsed.title || title;
   props.seed = seed;
   if (flag("--shadow")) props.shadow = flag("--shadow");
+  // Song tempo. When given, shake/glow/wave/drift/pulse run on the beat grid
+  // instead of arbitrary timers, so the motion matches the music.
+  const bpmRaw = Number(flag("--bpm"));
+  if (Number.isFinite(bpmRaw) && bpmRaw > 0) props.bpm = bpmRaw;
   // --mode = how a line is PLACED. Independent of --word-anim, which controls
   // how it is animated once placed.
   //   center     (default) lines stack in the middle, outgoing drifts up
@@ -946,8 +950,8 @@ async function run(audioPath, lrcPath) {
   // still keeping the line's own entrance/exit. "off" keeps whole-line
   // animation, which is the previous behaviour.
   const WORD_ANIM = flag("--word-anim") || "off";
-  if (!["off", "reveal", "karaoke", "pulse"].includes(WORD_ANIM)) {
-    console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke or pulse.');
+  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "auto"].includes(WORD_ANIM)) {
+    console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke, pulse, bounce, shake, wave, jelly, flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp, slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch or auto.');
     process.exit(1);
   }
   props.wordAnim = WORD_ANIM;
@@ -955,8 +959,8 @@ async function run(audioPath, lrcPath) {
   // strength; per-letter SIZE is clamped hard (0.12) because Devanagari's
   // shirorekha runs continuously across a word and bigger steps snap it in two.
   const LETTER_ANIM = flag("--letter-anim") || "off";
-  if (!["off", "fade", "rise", "pop", "wipe"].includes(LETTER_ANIM)) {
-    console.error('  Unknown --letter-anim "' + LETTER_ANIM + '". Use off, fade, rise, pop or wipe.');
+  if (!["off", "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "auto"].includes(LETTER_ANIM)) {
+    console.error('  Unknown --letter-anim "' + LETTER_ANIM + '". Use off, fade, rise, pop, wipe, wave, bounce, flip, blur, swing, jumble, flicker or auto.');
     process.exit(1);
   }
   props.letterAnim = LETTER_ANIM;
@@ -1132,6 +1136,13 @@ async function run(audioPath, lrcPath) {
 
   const size = fs.existsSync(outPath) ? fs.statSync(outPath).size : 0;
   console.log("\n  OK  " + outPath + "  (" + (size / 1024 / 1024).toFixed(1) + " MB)");
+  // Say which font the file was made with. The file name alone does not tell
+  // you the family, and keeping a set of looks means being able to reproduce
+  // one later with a different face.
+  const usedFont = legacy
+    ? legacy.family
+    : fontFamilyName || flag("--font") || "Noto Sans Devanagari / Nirmala UI (default stack)";
+  console.log("      font: " + usedFont + (fontFile ? "  [" + fontFile + "]" : ""));
   if (!PREVIEW) {
     console.log(
       FORMAT === "mov"
@@ -1200,12 +1211,16 @@ if (BATCH) {
       "    --size <px>      font size (default 104)",
       "    --size-mode <m>  word (vary each word) | phrase | off   (default word)",
       "    --size-var <n>   how far sizes vary, 0..0.45 (default 0.15 = +-15%)",
-      "    --word-anim <m>  off (default) | reveal | karaoke | pulse",
-      "    --letter-anim <m>  off (default) | fade | rise | pop | wipe",
+      "    --word-anim <m>  off (default) | reveal | karaoke | pulse | bounce |\n" +
+        "                     shake | wave | jelly | flip | slide | glow | auto (a\n" +
+        "                     different move per word)",
+      "    --letter-anim <m>  off (default) | fade | rise | pop | wipe | wave |\n" +
+        "                     bounce | flip | blur | swing | jumble | flicker",
       "    --letter-var <n>   per-letter size, 0..0.03 (clamped hard: the",
       "                      shirorekha is continuous across a word)",
       "    --title-card / --title-card-outro",
       "    --color <#hex>   text colour",
+      "    --bpm <n>        song tempo; ties shake/glow/wave/drift to the beat",
       "    --seed <text>    animation seed (default: title from the .lrc)",
       "    --batch <dir>    render every audio+.lrc pair in a folder",
       ""

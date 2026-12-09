@@ -38,6 +38,14 @@ export const STYLES = [
   "blur-in",
   "zoom-through",
   "glow",
+  "bounce",
+  "swing",
+  "flip",
+  "drop",
+  "squash",
+  "spin",
+  "wave",
+  "float",
 ];
 
 /**
@@ -67,17 +75,17 @@ export function jitterFor(seedText, index) {
 export function positionFor(seedText, index) {
   const rnd = seededRandom(hashString("pos:" + seedText) + index * 2246822519);
   // x: width-safe band. The block is CENTERED on this anchor with a
-  // maxWidth of 60vw, so an anchor below 32% (or above 68%) can push a
+  // maxWidth of 56vw, so an anchor below 28% (or above 72%) can push a
   // full-width line past the frame edge -- "Ritu"'s long chorus lines
   // clipped 100+ px off the left at x=20%. Keeping the anchor in the
-  // middle 36% guarantees both edges of a 60vw block stay on-screen; it
-  // also keeps every position meaningfully off-center, which reads better
-  // than a hard clamp piling cues at 12%.
-  const x = 32 + rnd() * 36;          // 32%..68% from left
+  // middle 44% guarantees both edges stay on-screen while scattering the
+  // text further across the frame than the old middle 36%.
+  const x = 28 + rnd() * 44;          // 28%..72% from left
   // y: keep in the upper/middle safe area. For stage/backdrop use the bottom
-  // ~25% may be physically hidden, so anchors stay high enough that a 1-2 line
-  // block does not spill below ~75% of frame height.
-  const y = 18 + rnd() * 28;           // 18%..46% from top
+  // ~25-30% may be physically hidden (the screen sits high on the stage), so
+  // anchors stay high enough that a 1-2 line block does not spill below ~70%
+  // of frame height.
+  const y = 16 + rnd() * 24;           // 16%..40% from top
   return { x, y };
 }
 
@@ -105,21 +113,28 @@ export function sizeFor(seedText, index, amount, salt = "") {
   const rnd = seededRandom(
     hashString("size:" + salt + "|" + seedText) + index * 374761393
   );
-  return 1 - a + rnd() * 2 * a;
+  // Three buckets -- small / normal / big -- instead of a flat roll around 1.0.
+  // A uniform roll spends most of its range near "barely different", which is
+  // exactly what reads as "no size variation" on a stage wall. Bucketing makes
+  // the contrast obvious: some words clearly big, some clearly small, the rest
+  // normal.
+  const r = rnd();
+  const inside = rnd(); // 0..1 variation inside the bucket
+  if (r < 0.3) return 1 - a * (0.85 + inside * 0.4); // small
+  if (r < 0.65) return 0.95 + inside * 0.15; // normal
+  return 1 + a * (0.85 + inside * 0.4); // big
 }
 
 // Bright, readable-on-black palette for lyric overlays (Add/Screen friendly).
+// Per-LETTER palette: the "Core vivds" set the user picked from the colour
+// sheet -- red, orange, amber, green, blue, magenta.
 export const PALETTE = [
-  "#FFFFFF",
-  "#FFE34D",
-  "#7DF9FF",
-  "#FF8AD8",
-  "#7CFF8A",
-  "#FFB347",
-  "#A7C7FF",
-  "#FF7A7A",
-  "#C3F53C",
-  "#FFD1F5",
+  "#FF2D2D", // red
+  "#FF8A00", // orange
+  "#FFB300", // amber
+  "#30D158", // green
+  "#0A84FF", // blue
+  "#FF2D95", // magenta
 ];
 
 /**

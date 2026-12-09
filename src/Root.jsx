@@ -122,6 +122,8 @@ export const RemotionRoot = () => {
         // src/letters.js because the shirorekha is continuous across a word.
         letterAnim: "off",
         letterVar: 0,
+        // Song tempo; 0 = unknown, motion falls back to fixed timers.
+        bpm: 0,
         fps: 30,
         // Preview caps the timeline at the last sung line + 2s. Resolved in
         // calculateMetadata alongside the rest of the length maths.

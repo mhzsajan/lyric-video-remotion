@@ -28,6 +28,12 @@ can write a given song. This repo only *uses* fonts. Nothing about font
 *generation* belongs here — if you need a layout generated or a font
 investigated, that is the other repo. See [docs/FONTS.md](docs/FONTS.md).
 
+**Before restyling anything, read [docs/DESIGN-GUIDE.md](docs/DESIGN-GUIDE.md).**
+It is the distilled knowledge from all reference analysis and artist feedback:
+Devanagari constraints, colour/motion/layout doctrine, the measured look of the
+reference video, the animation inventory, and the roadmap. Do not re-learn it
+by trial and error.
+
 ## Requirements
 
 | Needed for | Must have | Notes |

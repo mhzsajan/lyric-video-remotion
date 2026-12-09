@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, Audio, staticFile, useCurrentFrame, useVideoConfig, delayRender, continueRender } from "remotion";
-import { styleFor, jitterFor, positionFor, sizeFor, colorFor } from "./animations.js";
+import { styleFor, jitterFor, positionFor, sizeFor, PALETTE } from "./animations.js";
 import { buildMixPlan } from "./mix.js";
 import { widthEm } from "./width-model.mjs";
 import { wordTimings } from "./word-timing.js";
@@ -115,6 +115,13 @@ const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 const easeOut = (t) => 1 - Math.pow(1 - clamp01(t), 3);
 const easeIn = (t) => Math.pow(clamp01(t), 3);
 
+// Deterministic 0..1 hash, for per-letter variation that must be identical
+// across renders (same reason every other choice in this file is seeded).
+const pseudo = (n) => {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
 // Entry is short so even 0.5s cues become readable quickly.
 // Exit is a HARD CUT at cue.end (no early fade) so end timing is respected
 // exactly — words disappear at the timed end, not before it.
@@ -137,49 +144,303 @@ function wordStyleFor(seedText, cueIndex, wordIndex, force) {
   return styleFor(`${seedText}#${cueIndex}`, wordIndex, force);
 }
 
-export const WORD_ANIMS = ["off", "reveal", "karaoke", "pulse"];
+export const WORD_ANIMS = [
+  "off", "reveal", "karaoke", "pulse",
+  "bounce", "shake", "wave", "jelly", "flip", "slide", "glow",
+  "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp",
+  "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch",
+  "in-left", "in-right", "swirl", "rubber", "flicker",
+  "auto",
+];
+
+// "auto" picks a different animation for every word from this pool, so one line
+// reads as a sequence of little moves instead of the same move repeated.
+// No shake here: it was the most disliked move. Everything in this pool is a
+// one-shot entrance that settles to rest -- no endless repeating motion.
+// wobble appears exactly ONCE in this pool: it is fine as an occasional
+// per-word accent, but when it showed up all over the song it read as
+// "everything is spinning". One slot in ~27 = rare and randomized.
+const AUTO_WORD_ANIMS = [
+  "glow", "bounce", "jelly", "pulse", "reveal", "wave", "flip", "slide",
+  "karaoke", "drop", "spin", "squash", "zoom", "blur", "tilt", "stamp",
+  "slide-down", "slide-up", "typewriter", "flip-y", "glitch", "wobble",
+  "in-left", "in-right", "swirl", "rubber", "flicker",
+];
+
+// Whole-word accents are red/blue only (green/orange were too much on a full
+// word). Per-LETTER accents are a different thing entirely: every letter is
+// its own unit and draws from the full vivid palette.
+const WORD_ACCENTS = ["#FF2D2D", "#0A84FF"];
 
 /**
  * Visual state of one word at time t.
  *
- * @param {string} mode   off | reveal | karaoke | pulse
+ * @param {string} mode   off | reveal | karaoke | pulse | bounce | shake |
+ *                        wave | jelly | flip | slide
  * @param {number} start  when this word begins
  * @param {number} end    when the next word begins (== cue end for the last)
  * @param {number} t      current time in seconds
  * @param {object} st     line-level style, reused so the word matches the line
+ * @param {number} [salt] word index, so shake/slide vary per word
  */
-export function wordState(mode, start, end, t, st) {
+export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5) {
   if (mode === "off" || !st) return { opacity: 1, transform: "" };
 
   // st carries the line's shadow/filter, which each word should keep; only the
   // animated properties are overridden below.
   const p = clamp01((t - start) / Math.max(0.05, end - start));
+  // Each word gets its own entrance speed (0.22..0.5s), so even two words with
+  // the same move do not play it identically.
+  const dur = 0.22 + pseudo(salt * 7 + 1) * 0.28;
+  const local = clamp01((t - start) / dur);
+  const inE = easeOut(local);
+  // Oscillations run at the beat rate so the motion matches the song's BPM.
+  const omega = beatHz * Math.PI * 2;
 
   if (mode === "reveal") {
     // Rise into place quickly, then hold for the rest of the slot.
-    const inE = easeOut(clamp01((t - start) / 0.22));
-    return { ...st, opacity: inE, transform: `translateY(${(1 - inE) * 14}px)` };
+    const rE = easeOut(clamp01((t - start) / 0.22));
+    return { ...st, opacity: rE, transform: `translateY(${(1 - rE) * 14}px)` };
   }
 
   if (mode === "karaoke") {
     // Brightest at the moment it lands, settling back after: this is what makes
     // the eye follow along the line.
-    const inE = easeOut(clamp01((t - start) / 0.18));
+    const kE = easeOut(clamp01((t - start) / 0.18));
     const hot = 1 - p;
     return {
       ...st,
-      opacity: inE,
+      opacity: kE,
       textShadow: `0 0 ${(10 + hot * 26).toFixed(1)}px rgba(255,255,255,${(0.35 + hot * 0.6).toFixed(2)})`,
     };
   }
 
   if (mode === "pulse") {
     // A small scale pop as the word lands, nothing after.
-    const inE = easeOut(clamp01((t - start) / 0.2));
+    const pE = easeOut(clamp01((t - start) / 0.2));
     return {
       ...st,
-      opacity: inE,
-      transform: `scale(${(0.9 + 0.1 * inE).toFixed(4)})`,
+      opacity: pE,
+      transform: `scale(${(0.9 + 0.1 * pE).toFixed(4)})`,
+    };
+  }
+
+  if (mode === "bounce") {
+    // Spring drop: overshoots its own size, then settles.
+    const k = 1 - inE;
+    const over = Math.sin(local * Math.PI) * 0.18 * (1 - local);
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `translateY(${(-k * 24).toFixed(2)}px) scale(${(1 + over).toFixed(4)})`,
+    };
+  }
+
+  if (mode === "shake") {
+    // A short decaying jitter as the word lands -- strong enough to read from
+    // the back of the room, short enough not to hurt legibility.
+    const age = t - start;
+    const decay = Math.max(0, 1 - age / Math.max(0.35, 2.2 / beatHz));
+    const dx = Math.sin(age * omega * 4 + salt * 2.1) * 11 * decay;
+    const dy = Math.cos(age * omega * 4 + salt * 1.3) * 7 * decay;
+    const rot = Math.sin(age * omega * 4 + salt) * 2.5 * decay;
+    return {
+      ...st,
+      opacity: clamp01(local * 4),
+      transform: `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`,
+    };
+  }
+
+  if (mode === "wave") {
+    const k = 1 - inE;
+    const rot = Math.sin(local * Math.PI) * 7 * (1 - local);
+    return {
+      ...st,
+      opacity: clamp01(local * 2.5),
+      transform: `translateY(${(k * 20).toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`,
+    };
+  }
+
+  if (mode === "jelly") {
+    // Squash and stretch, alternating, damping out.
+    const k = 1 - local;
+    const osc = Math.sin(local * Math.PI * 3) * k;
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `scale(${(1 + osc * 0.16).toFixed(3)}, ${(1 - osc * 0.16).toFixed(3)})`,
+    };
+  }
+
+  if (mode === "flip") {
+    return {
+      ...st,
+      opacity: clamp01(local * 2),
+      transform: `perspective(500px) rotateY(${((1 - inE) * 78).toFixed(1)}deg)`,
+    };
+  }
+
+  if (mode === "slide") {
+    const dir = salt % 2 === 0 ? 1 : -1;
+    const k = 1 - inE;
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `translateX(${(dir * k * 34).toFixed(2)}px)`,
+    };
+  }
+
+  if (mode === "glow") {
+    // Paint-only neon pulse: safe for Devanagari at any strength. The pulse
+    // decays after the first beat so the word settles instead of throbbing
+    // forever.
+    const gE = easeOut(clamp01((t - start) / 0.2));
+    const hot = Math.max(0, 1 - (t - start) / 0.9);
+    const pulse = (0.5 + 0.5 * Math.sin(t * omega)) * hot;
+    return {
+      ...st,
+      opacity: gE,
+      textShadow: `0 0 ${(8 + pulse * 26).toFixed(1)}px rgba(255,255,255,0.9), 0 0 ${(20 + pulse * 46).toFixed(1)}px rgba(255,255,255,0.45)`,
+    };
+  }
+
+  if (mode === "drop") {
+    const k = 1 - inE;
+    return { ...st, opacity: clamp01(local * 3), transform: `translateY(${(-k * 60).toFixed(2)}px)` };
+  }
+  if (mode === "swing") {
+    const k = 1 - inE;
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `rotate(${(-k * 10).toFixed(2)}deg) translateY(${(k * 10).toFixed(2)}px)`,
+    };
+  }
+  if (mode === "spin") {
+    const k = 1 - inE;
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `rotate(${(-k * 20).toFixed(1)}deg) scale(${(0.7 + 0.3 * inE).toFixed(4)})`,
+    };
+  }
+  if (mode === "squash") {
+    const k = 1 - inE;
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `scale(${(1 + k * 0.3).toFixed(3)}, ${(1 - k * 0.3).toFixed(3)})`,
+    };
+  }
+  if (mode === "zoom") {
+    const k = 1 - inE;
+    return {
+      ...st,
+      opacity: clamp01(local * 2),
+      transform: `scale(${(1 + k * 0.6).toFixed(3)})`,
+    };
+  }
+  if (mode === "blur") {
+    return { ...st, opacity: clamp01(local * 2), filter: `blur(${((1 - inE) * 10).toFixed(2)}px)` };
+  }
+  if (mode === "tilt") {
+    return { ...st, opacity: clamp01(local * 3), transform: `rotate(${((1 - inE) * 8).toFixed(1)}deg)` };
+  }
+  if (mode === "skew") {
+    return { ...st, opacity: clamp01(local * 3), transform: `skewX(${((1 - inE) * 14).toFixed(1)}deg)` };
+  }
+  if (mode === "stamp") {
+    return {
+      ...st,
+      opacity: clamp01(local * 4),
+      transform: `scale(${(1 + (1 - inE) * 0.8).toFixed(3)})`,
+    };
+  }
+  if (mode === "slide-down") {
+    return { ...st, opacity: clamp01(local * 3), transform: `translateY(${(-(1 - inE) * 30).toFixed(2)}px)` };
+  }
+  if (mode === "slide-up") {
+    return { ...st, opacity: clamp01(local * 3), transform: `translateY(${((1 - inE) * 30).toFixed(2)}px)` };
+  }
+  if (mode === "typewriter") {
+    return {
+      ...st,
+      opacity: 1,
+      clipPath: `inset(0 ${((1 - inE) * 100).toFixed(1)}% 0 0)`,
+    };
+  }
+  if (mode === "flip-y") {
+    return {
+      ...st,
+      opacity: clamp01(local * 2),
+      transform: `perspective(500px) rotateY(${((1 - inE) * 80).toFixed(1)}deg)`,
+    };
+  }
+  if (mode === "scatter") {
+    const r1 = pseudo(salt * 3 + 2);
+    const r2 = pseudo(salt * 5 + 4);
+    const r3 = pseudo(salt * 7 + 6);
+    const k = 1 - inE;
+    return {
+      ...st,
+      opacity: clamp01(local * 2.5),
+      transform: `translate(${((r1 - 0.5) * 50 * k).toFixed(1)}px, ${((r2 - 0.5) * 36 * k).toFixed(1)}px) rotate(${((r3 - 0.5) * 24 * k).toFixed(1)}deg)`,
+    };
+  }
+  if (mode === "wobble") {
+    const k = 1 - local;
+    const osc = Math.sin(local * Math.PI * 4);
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `rotate(${(osc * k * 8).toFixed(1)}deg) scale(${(1 + Math.sin(local * Math.PI * 2) * k * 0.08).toFixed(3)})`,
+    };
+  }
+  if (mode === "glitch") {
+    const k = 1 - local;
+    const dx = Math.sin(local * 90) * k * 8;
+    return {
+      ...st,
+      opacity: clamp01(local * 4),
+      transform: `translateX(${dx.toFixed(2)}px)`,
+    };
+  }
+  if (mode === "in-left") {
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `translateX(${(-(1 - inE) * 38).toFixed(2)}px)`,
+    };
+  }
+  if (mode === "in-right") {
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `translateX(${((1 - inE) * 38).toFixed(2)}px)`,
+    };
+  }
+  if (mode === "swirl") {
+    const k = 1 - inE;
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `rotate(${(-k * 18).toFixed(1)}deg) translateY(${(k * 18).toFixed(2)}px) scale(${(0.85 + 0.15 * inE).toFixed(3)})`,
+    };
+  }
+  if (mode === "rubber") {
+    const k = 1 - inE;
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `scale(${(1 - k * 0.15).toFixed(3)}, ${(1 + k * 0.35).toFixed(3)})`,
+    };
+  }
+  if (mode === "flicker") {
+    const f = pseudo(salt * 5 + Math.floor(t * 20));
+    return {
+      ...st,
+      opacity: clamp01(inE * (0.35 + 0.65 * f)),
+      transform: `translateX(${((f - 0.5) * 4).toFixed(2)}px)`,
     };
   }
 
@@ -195,29 +456,119 @@ export function wordState(mode, start, end, t, st) {
  */
 function animatedWords(text, opts) {
   const { seed, index, anim, sizeMode, sizeVar, t, cueTime, cueEnd,
-          letterAnim, letterSizeVar, colorMode } = opts;
+          letterAnim, letterSizeVar, colorMode, bpm } = opts;
   const words = wordTimings({ text, time: cueTime, end: cueEnd });
   if (words.length === 0) return text;
 
   const amount = Number(sizeVar) || 0;
+  // Musical phase: when a BPM is known every oscillation runs on beats, so the
+  // shake/glow/idle land with the music instead of on arbitrary timers.
+  const beatHz = Number(bpm) > 0 ? Number(bpm) / 60 : 1.5;
+  const beat = t * beatHz;
+  let prevWm = null;
+  // One accent word per colored line. ~1 line in 3 gets any colour at all, which
+  // is the reference's density (it was 22% of text frames there). Long lines get
+  // colour less often -- too many words with colour reads as noise.
+  const colorChance = words.length > 4 ? 0.28 : words.length > 2 ? 0.4 : 0.5;
+  const lineColored = !!colorMode && pseudo(index * 41 + 3) < colorChance;
+  const accentWord = lineColored
+    ? Math.floor(pseudo(index * 7 + 1) * words.length) % words.length
+    : -1;
+  // Letter-level accent is the more expressive one, so it gets the larger
+  // share: per-letter and per-word are different looks, not the same one.
+  const accentKind = pseudo(index * 11 + 5) < 0.35 ? "word" : "letter";
 
   return words.map((w, i) => {
+    // "auto" gives every word its own move from the pooled set, never the same
+    // move twice in a row -- repetition is what made it feel mechanical.
+    let wm =
+      anim === "auto"
+        ? AUTO_WORD_ANIMS[
+            Math.floor(pseudo(i * 31 + index * 7) * AUTO_WORD_ANIMS.length) %
+              AUTO_WORD_ANIMS.length
+          ]
+        : anim;
+    if (anim === "auto" && wm === prevWm) {
+      wm = AUTO_WORD_ANIMS[(AUTO_WORD_ANIMS.indexOf(wm) + 1) % AUTO_WORD_ANIMS.length];
+    }
+    prevWm = wm;
+    // Sometimes a word shows up a little before its sung moment, so the line
+    // fills in progressively instead of strictly left to right.
+    const lead = pseudo(index * 17 + i * 5 + 3) < 0.35 ? (w.end - w.start) * 0.25 : 0;
+    const wordStart = Math.max(cueTime, w.start - lead);
     const ws = wordState(
-      anim,
-      w.start,
+      wm,
+      wordStart,
       w.end,
       t,
-      anim === "off" ? null : cueStyle(wordStyleFor(seed, index, i), 1, 0, 0)
+      wm === "off" ? null : cueStyle(wordStyleFor(seed, index, i), 1, 0, 0),
+      i,
+      beatHz
     );
-    // When only the letter layer is active there is no per-word animation, so
-    // the word span must not carry the line's own opacity/transform or the
-    // letters would be animated on top of a second, conflicting transform.
+    // Sparse idle motion: most words hold perfectly still, but ~30% get a
+    // small, varied drift (bob / sway / tilt / breathe) so the line feels alive
+    // without every word wobbling the same way. This is the sway the user
+    // liked -- just randomized per word instead of running on all of them.
+    // Half the words get some life, each a different kind -- bob, sway, tilt,
+    // breathe or a fast micro-shimmer -- so nothing sits dead but no two words
+    // move the same way either.
+    const idleRoll = pseudo(i * 7 + index * 3);
+    const idleKind = idleRoll < 0.5 ? 0 : 1 + Math.floor(pseudo(i * 5 + 1) * 5);
+    const idlePhase =
+      beat * Math.PI * 2 * (0.7 + pseudo(i * 13 + 4) * 1.1) + i * 1.2;
+    const idleAmp = 0.8 + pseudo(i * 11 + 2) * 1.4;
+    const idle =
+      idleKind === 1
+        ? ` translateY(${(Math.cos(idlePhase) * idleAmp).toFixed(2)}px)`
+        : idleKind === 2
+          ? ` translateX(${(Math.sin(idlePhase) * idleAmp).toFixed(2)}px)`
+          : idleKind === 3
+            ? ` rotate(${(Math.sin(idlePhase) * 0.8).toFixed(2)}deg)`
+            : idleKind === 4
+              ? ` scale(${(1 + Math.sin(idlePhase) * 0.012).toFixed(4)})`
+              : idleKind === 5
+                ? ` translate(${(Math.sin(t * 38 + i) * 0.6).toFixed(2)}px, ${(Math.cos(t * 33 + i) * 0.5).toFixed(2)}px)`
+                : "";
     const pct =
       sizeMode === "word"
         ? (sizeFor(seed, index, amount, "w" + i) * 100).toFixed(2) + "%"
         : null;
-    // Per-word color (when no per-letter coloring is active).
-    const wordColor = colorMode ? colorFor(seed, index * 100 + i, colorMode) : null;
+    // Sparse, tasteful coloring, measured from the reference video: most lines
+    // are pure white, and a colored line carries ONE accent word, in ONE hue.
+    // Never every word, never two hues in a line, never the whole sentence.
+    const colorKind =
+      colorMode && i === accentWord
+        ? accentKind
+        : "none";
+    const wordColor =
+      colorKind === "word"
+        ? WORD_ACCENTS[
+            Math.floor(pseudo(index * 31 + i * 17 + 9) * WORD_ACCENTS.length) %
+              WORD_ACCENTS.length
+          ]
+        : null;
+    // Occasional faint underline, like the reference video: seeded, so only
+    // some words get one, and it draws on as the word arrives. At most one
+    // boxed word per line.
+    const wordIn = clamp01((t - wordStart) / 0.25);
+    // Occasional TRANSPARENT colour wash behind one word of a line -- a soft
+    // tint, a blurred blob, a horizontal sweep or a thin stripe. Never a solid
+    // box: on an Add/Screen stage plate a solid box glows as a rectangle.
+    const boxRoll = pseudo(index * 61 + 4);
+    const boxWord = boxRoll < 0.18 ? Math.floor(pseudo(index * 67 + 8) * words.length) : -1;
+    const boxKind =
+      boxWord === i
+        ? ["tint", "blob", "sweep", "stripe"][
+            Math.floor(pseudo(index * 71 + 2) * 4) % 4
+          ]
+        : null;
+    const boxColor = boxKind
+      ? PALETTE[
+          Math.floor(pseudo(index * 73 + 6) * PALETTE.length) % PALETTE.length
+        ]
+      : null;
+    const hasUnderline = !boxKind && pseudo(index * 29 + i * 13 + 5) < 0.5;
+    const underlineColor = wordColor || "#ffffff";
     return (
       <React.Fragment key={i}>
         {i > 0 ? " " : null}
@@ -226,15 +577,71 @@ function animatedWords(text, opts) {
             // inline-block so a scale() has its own box to act on; on a plain
             // inline span the transform would apply to the whole line.
             display: "inline-block",
+            ...(hasUnderline || boxKind ? { position: "relative" } : {}),
             ...(pct ? { fontSize: pct } : {}),
-            ...(wordColor && !(letterAnim && letterAnim !== "off") ? { color: wordColor } : {}),
+            ...(wordColor ? { color: wordColor } : {}),
             ...ws,
+            transform: (ws.transform || "") + idle,
           }}
         >
+          {boxKind ? (
+            <span
+              style={{
+                position: "absolute",
+                left: "-0.18em",
+                right: "-0.18em",
+                top: boxKind === "stripe" ? "auto" : "-0.10em",
+                bottom: boxKind === "stripe" ? "-0.20em" : "-0.10em",
+                height: boxKind === "stripe" ? "0.10em" : undefined,
+                borderRadius: "0.12em",
+                opacity: wordIn * (boxKind === "blob" ? 0.75 : 0.6),
+                background:
+                  boxKind === "blob"
+                    ? `radial-gradient(ellipse at 50% 60%, ${boxColor} 0%, transparent 70%)`
+                    : boxKind === "sweep"
+                      ? `linear-gradient(90deg, transparent 0%, ${boxColor} 18%, ${boxColor} 82%, transparent 100%)`
+                      : boxKind === "stripe"
+                        ? boxColor
+                        : `linear-gradient(180deg, ${boxColor}55, ${boxColor}1A)`,
+                filter: boxKind === "blob" ? "blur(9px)" : undefined,
+                zIndex: -1,
+              }}
+            />
+          ) : null}
+          {hasUnderline ? (
+            <span
+              style={{
+                position: "absolute",
+                left: 0,
+                bottom: "-0.16em",
+                height: "2px",
+                width: (wordIn * 100).toFixed(1) + "%",
+                background: underlineColor,
+                opacity: 0.4,
+                borderRadius: "2px",
+              }}
+            />
+          ) : null}
           {letterNodes(w.text, {
             seed, wordIndex: index, letterIndexBase: i,
-            letterSizeVar, letterAnim, t, wordStart: w.start, wordEnd: w.end,
-            colorMode, cueIndex: index, wordIdx: i,
+            // Per-letter SIZE only on some words. The shirorekha is continuous
+            // across a word, so letters.js caps it at 3%; keeping it occasional
+            // (instead of on every word) keeps the headline intact most of the
+            // time while still breaking up the rhythm.
+            letterSizeVar:
+              pseudo(i * 23 + index * 5 + 1) < 0.6 ? letterSizeVar : 0,
+            // Per-word letter animation when "auto": each word unrolls its own
+            // way instead of the whole song sharing one letter move.
+            letterAnim:
+              letterAnim === "auto"
+                ? AUTO_LETTER_ANIMS[
+                    Math.floor(pseudo(i * 19 + index * 11 + 3) * AUTO_LETTER_ANIMS.length) %
+                      AUTO_LETTER_ANIMS.length
+                  ]
+                : letterAnim,
+            t, wordStart, wordEnd: w.end,
+            colorMode: !boxKind && colorKind === "letter" ? colorMode : null,
+            cueIndex: index, wordIdx: i, bpm,
           })}
         </span>
       </React.Fragment>
@@ -256,10 +663,25 @@ function animatedWords(text, opts) {
 //                  the shirorekha is continuous across a word: past that, two
 //                  letters at different sizes visibly snap the headline in
 //                  half and the word stops looking typeset.
-export const LETTER_ANIMS = ["off", "fade", "rise", "pop", "wipe"];
+// Devanagari note: the shirorekha is continuous across a word, so per-grapheme
+// GEOMETRY (translate/rotate/scale) visibly breaks it. Amplitudes here stay
+// modest and short-lived (it reads as letters flying in); paint-only modes
+// (fade, blur, wipe, flicker) are the safest for long holds.
+export const LETTER_ANIMS = [
+  "off", "fade", "rise", "pop", "wipe",
+  "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker",
+  "auto",
+];
+
+// "auto" gives every word its own letter move too -- one fixed letter
+// animation for the whole song was half of why everything felt the same.
+// swing stays out of the automatic pool; flip is fine.
+const AUTO_LETTER_ANIMS = [
+  "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "jumble", "flicker",
+];
 
 /** Visual state of one letter at time t, relative to its word's arrival. */
-export function letterState(mode, elapsed, letterIndex) {
+export function letterState(mode, elapsed, letterIndex, beatHz = 1.5) {
   if (mode === "off") return {};
 
   // Each letter trails the one before it slightly, so a word reads as
@@ -270,17 +692,66 @@ export function letterState(mode, elapsed, letterIndex) {
 
   if (mode === "fade") return { opacity: inE };
   if (mode === "rise") {
-    return { opacity: inE, transform: `translateY(${(1 - inE) * 10}px)` };
+    return { opacity: inE, transform: `translateY(${((1 - inE) * 6).toFixed(2)}px)` };
   }
   if (mode === "pop") {
     return {
       opacity: inE,
-      transform: `scale(${(0.72 + 0.28 * inE).toFixed(4)})`,
+      transform: `scale(${(0.9 + 0.1 * inE).toFixed(4)})`,
     };
   }
   if (mode === "wipe") {
     // Clip each letter in from its own left edge, left to right.
     return { opacity: 1, clipPath: `inset(0 ${((1 - inE) * 100).toFixed(1)}% 0 0)` };
+  }
+  if (mode === "wave") {
+    // A travelling ripple: each letter bobs on its own phase, one cycle per
+    // beat. Kept small -- relative motion between clusters breaks the shirorekha.
+    const bob =
+      Math.sin(elapsed * beatHz * Math.PI * 2 - letterIndex * 0.9) * (1 - inE) * 3;
+    return { opacity: inE, transform: `translateY(${bob.toFixed(2)}px)` };
+  }
+  if (mode === "bounce") {
+    const k = 1 - inE;
+    const over = Math.sin(p * Math.PI) * 0.12;
+    return {
+      opacity: clamp01(p * 3),
+      transform: `translateY(${(-k * 5).toFixed(2)}px) scale(${(1 + over).toFixed(3)})`,
+    };
+  }
+  if (mode === "flip") {
+    return {
+      opacity: inE,
+      transform: `perspective(400px) rotateX(${((1 - inE) * 30).toFixed(1)}deg)`,
+    };
+  }
+  if (mode === "blur") {
+    // Paint-only: the safest expressive letter effect for Devanagari.
+    return { opacity: inE, filter: `blur(${((1 - inE) * 7).toFixed(2)}px)` };
+  }
+  if (mode === "swing") {
+    return { opacity: inE, transform: `rotate(${((1 - inE) * 6).toFixed(1)}deg)` };
+  }
+  if (mode === "jumble") {
+    // Letters start scattered and rotated, then snap into their places.
+    // Amplitudes deliberately small: a big scatter tears the headline apart.
+    const k = 1 - inE;
+    const r1 = pseudo(letterIndex * 7 + 3);
+    const r2 = pseudo(letterIndex * 13 + 7);
+    const r3 = pseudo(letterIndex * 17 + 11);
+    return {
+      opacity: clamp01(p * 2),
+      transform: `translate(${((r1 - 0.5) * 16 * k).toFixed(1)}px, ${((r2 - 0.5) * 12 * k).toFixed(1)}px) rotate(${((r3 - 0.5) * 14 * k).toFixed(1)}deg)`,
+    };
+  }
+  if (mode === "flicker") {
+    // Paint-only scramble: brightness/blur flicker that resolves left to right.
+    const k = 1 - inE;
+    const f = pseudo(letterIndex * 5 + Math.floor(elapsed * 30));
+    return {
+      opacity: clamp01(inE * (0.35 + 0.65 * f)),
+      filter: `blur(${(k * 3 * f).toFixed(2)}px)`,
+    };
   }
   return {};
 }
@@ -291,18 +762,31 @@ export function letterState(mode, elapsed, letterIndex) {
  */
 function letterNodes(text, opts) {
   const { seed, wordIndex, letterIndexBase, letterSizeVar, letterAnim, t,
-          wordStart, colorMode, cueIndex, wordIdx } = opts;
+          wordStart, colorMode, cueIndex, wordIdx, bpm } = opts;
   const sizeOn = Number(letterSizeVar) > 0;
   const animOn = letterAnim && letterAnim !== "off";
   const colorOn = !!colorMode;
   if (!sizeOn && !animOn && !colorOn) return text;
 
   const letters = splitGraphemes(text);
+  // TRUE per-letter colour: every grapheme is its own unit. The starting point
+  // is seeded per word, then each letter walks the palette, so a word reads as
+  // a short colour run instead of one flat hue.
+  const colorOffset =
+    Math.floor(
+      pseudo((cueIndex ?? wordIndex) * 13 + (wordIdx ?? letterIndexBase) * 7) *
+        PALETTE.length
+    ) % PALETTE.length;
+  // At most TWO colours in one word, alternating letter by letter. A word
+  // walking the whole palette looked like a toy, not a lyric.
+  const colorA = PALETTE[colorOffset];
+  const colorB = PALETTE[(colorOffset + 2) % PALETTE.length];
+  const colorAt = (i) => (i % 2 === 0 ? colorA : colorB);
+
   // Nothing to vary in a single grapheme, and animating it would be a no-op.
   if (letters.length < 2) {
     if (colorOn) {
-      const c = colorFor(seed, (cueIndex ?? wordIndex) * 1000 + (wordIdx ?? letterIndexBase) * 40, colorMode);
-      return c ? <span style={{ color: c }}>{text}</span> : text;
+      return <span style={{ color: colorAt(0) }}>{text}</span>;
     }
     return text;
   }
@@ -311,6 +795,7 @@ function letterNodes(text, opts) {
   // letterIndexBase keeps the seed distinct from the word's own key, so the
   // first letter of word 3 does not reuse word 0's values.
   const base = wordIndex * 1000 + letterIndexBase * 100;
+  const beatHz = Number(bpm) > 0 ? Number(bpm) / 60 : 1.5;
 
   return letters.map((ch, i) => {
     const style = {};
@@ -318,10 +803,9 @@ function letterNodes(text, opts) {
       const pct = letterSizePct(letterSizeVar, seed, wordIndex, base + i);
       if (pct) style.fontSize = pct;
     }
-    if (animOn) Object.assign(style, letterState(letterAnim, elapsed, i));
+    if (animOn) Object.assign(style, letterState(letterAnim, elapsed, i, beatHz));
     if (colorOn) {
-      const c = colorFor(seed, (cueIndex ?? wordIndex) * 1000 + (wordIdx ?? letterIndexBase) * 40 + i, colorMode);
-      if (c) style.color = c;
+      style.color = colorAt(i);
     }
     return (
       <span
@@ -385,6 +869,47 @@ export function cueStyle(style, p, q, j) {
       s.textShadow = `0 0 ${(18 + j * 14).toFixed(1)}px rgba(255,255,255,0.95), 0 0 ${(60 + j * 40).toFixed(1)}px rgba(255,255,255,0.55)`;
       s.transform = `scale(${(1.04 - 0.04 * inE).toFixed(4)})`;
       break;
+    case "bounce": {
+      // Drop in from above with a springy overshoot, settling to rest.
+      const k = 1 - inE;
+      const over = Math.sin(inE * Math.PI) * 0.10 * (1 - inE);
+      s.transform = `translateY(${(-k * 44).toFixed(2)}px) scale(${(1 + over).toFixed(4)})`;
+      break;
+    }
+    case "swing": {
+      // Rotate in like a hanging sign, damping to upright.
+      const r = (1 - inE) * -14;
+      s.transform = `rotate(${r.toFixed(2)}deg) scale(${(0.9 + 0.1 * inE).toFixed(4)})`;
+      break;
+    }
+    case "flip": {
+      // Card flip around the horizontal axis.
+      s.transform = `perspective(700px) rotateX(${((1 - inE) * 82).toFixed(1)}deg)`;
+      s.opacity = opacity * (0.35 + 0.65 * inE);
+      break;
+    }
+    case "drop":
+      s.transform = `translateY(${(-(1 - inE) * 80).toFixed(2)}px)`;
+      s.filter = `blur(${((1 - inE) * 7).toFixed(2)}px)`;
+      break;
+    case "squash": {
+      // Jelly: wide-and-short snapping back to normal proportions.
+      const k = 1 - inE;
+      s.transform = `scale(${(1 + k * 0.28).toFixed(4)}, ${(1 - k * 0.38).toFixed(4)})`;
+      break;
+    }
+    case "spin":
+      s.transform = `rotate(${((1 - inE) * -24).toFixed(2)}deg) scale(${(0.68 + 0.32 * inE).toFixed(4)})`;
+      break;
+    case "wave": {
+      const k = 1 - inE;
+      s.transform = `translateY(${(k * 30).toFixed(2)}px) rotate(${(k * 4).toFixed(2)}deg)`;
+      break;
+    }
+    case "float":
+      s.transform = `translateY(${((1 - inE) * 38).toFixed(2)}px)`;
+      s.filter = `blur(${((1 - inE) * 5).toFixed(2)}px)`;
+      break;
     case "fade":
     default:
       break;
@@ -392,7 +917,7 @@ export function cueStyle(style, p, q, j) {
   return s;
 }
 
-export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel }) => {
+export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm }) => {
   const frame = useCurrentFrame();
   const { fps, width: W_FRAME, height: H_FRAME } = useVideoConfig();
   const t = frame / fps;
@@ -467,8 +992,9 @@ const MODE_DEFAULT_UNIT = "word";
  * convention puts them.
  */
 function geometry(place, position, W, H) {
-  // Stage-safe: keep lyrics out of the bottom 25% of frame.
-  const top = { top: 20, center: 40, bottom: 40 }[position || "center"];
+  // Stage-safe: keep lyrics out of the bottom ~30% of frame (the screen sits
+  // high on the stage, so the lower part is physically hidden).
+  const top = { top: 16, center: 36, bottom: 36 }[position || "center"];
   switch (place) {
     case "horizontal":
       return { kind: "band", left: 11, width: 64, top, align: "left", prevScale: 0.7 };
@@ -478,9 +1004,9 @@ function geometry(place, position, W, H) {
       // characters) does not become eight lines tall.
       return { kind: "band", left: 25, width: 50, top, align: "center", prevScale: 0.72 };
     case "center":
-      // Centred block. Kept above the lower 25% so stage backdrops (screen
+      // Centred block. Kept above the lower 30% so stage backdrops (screen
       // mounted high) don't cut lyrics off.
-      return { kind: "centre", left: 8, width: 84, top: 42, align: "center", prevScale: 0.62 };
+      return { kind: "centre", left: 8, width: 84, top: 36, align: "center", prevScale: 0.62 };
     case "roam":
     default:
       return { kind: "roam", align: "center", prevScale: 0.8 };
@@ -624,6 +1150,13 @@ function renderCue(cueObj, isPrev, life) {
   const pres = presentationAt(cueObj.index);
   const g = geometry(pres.place, position, W_FRAME, H_FRAME);
 
+  // `--color random|palette|hue` picks deterministic bright colors.
+  // Per-word / per-letter coloring (not whole sentence) when a color mode is on.
+  const COLOR_MODES = new Set(["random", "palette", "hue", "on", "true"]);
+  const isColorMode = COLOR_MODES.has(String(color));
+  const colorMode = isColorMode ? String(color) : null;
+  const resolvedColor = isColorMode ? "#ffffff" : color;
+
   const unitIsWord = pres.unit === "word";
   // Per-letter and per-word features need the word spans to exist, because the
   // letters nest inside them. Phrase presentations deliberately do not use them:
@@ -648,7 +1181,7 @@ function renderCue(cueObj, isPrev, life) {
   const content = spans
     ? animatedWords(cueObj.text, {
         seed: master, index: cueObj.index, anim, sizeMode, sizeVar, t,
-        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode,
+        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode, bpm,
       })
     : sizeMode === "word"
       ? wordSpans(cueObj.text, master, cueObj.index, Number(sizeVar) || 0, colorMode)
@@ -659,13 +1192,6 @@ function renderCue(cueObj, isPrev, life) {
   // and fitting it would shrink roam relative to every other mode.
   const bandWidth = g.kind === "roam" ? 60 : g.width;
   const shown = g.kind === "roam" ? size : fit(cueObj.text, size, bandWidth);
-
-    // `--color random|palette|hue` picks deterministic bright colors.
-  // Per-word / per-letter coloring (not whole sentence) when a color mode is on.
-  const COLOR_MODES = new Set(["random", "palette", "hue", "on", "true"]);
-  const isColorMode = COLOR_MODES.has(String(color));
-  const colorMode = isColorMode ? String(color) : null;
-  const resolvedColor = isColorMode ? "#ffffff" : color;
 
   const base = {
     fontFamily: FONT_FAMILY,
@@ -678,17 +1204,31 @@ function renderCue(cueObj, isPrev, life) {
     textAlign: g.align,
     whiteSpace: "pre-wrap",
     margin: 0,
-    ...(g.kind === "roam" ? { maxWidth: "60vw" } : {}),
+    ...(g.kind === "roam" ? { maxWidth: "56vw" } : {}),
   };
 
   // The entrance/exit transform goes on an INNER element. Putting it on the
   // positioned box let glow's scale() overwrite the box's own translate(-50%,
   // -50%) and the block hung off the right edge of the frame; the same
   // overwrite took the band's top offset with it.
-  const driftX = Math.sin(t * 0.9 + cueObj.index * 1.7) * 10;
-  const driftY = Math.cos(t * 0.7 + cueObj.index * 1.1) * 6;
+  // No continuous drift and no beat pulse: after the entrance the line holds
+  // perfectly still. (The old 10px sway + 2% per-beat scale was the wobble.)
   const cs = cueStyle(pickedFor(cueObj.index), since / ENTER, until / EXIT, jitterFor(master, cueObj.index));
-  const inner = { ...cs, transform: [cs.transform, `translate(${driftX.toFixed(2)}px, ${driftY.toFixed(2)}px)`].filter(Boolean).join(" "), display: "inline-block" };
+  // Occasional TRUE vertical accent: a short line reads sideways for a beat of
+  // visual variety. Only centred, short lines qualify: the rotated block grows
+  // to the line's width vertically, so a long line or a low band would overflow
+  // the frame. Centred at ~36% with <=10 graphemes always fits.
+  const verticalText =
+    pseudo(cueObj.index * 19 + 11) < 0.28 &&
+    cueObj.text.length <= 10 &&
+    pres.place === "center";
+  const inner = {
+    ...cs,
+    transform: [cs.transform, verticalText ? "rotate(-90deg)" : null]
+      .filter(Boolean)
+      .join(" "),
+    display: "inline-block",
+  };
 
   const box =
     g.kind === "roam"
