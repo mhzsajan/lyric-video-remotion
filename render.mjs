@@ -961,7 +961,7 @@ async function run(audioPath, lrcPath) {
   // still keeping the line's own entrance/exit. "off" keeps whole-line
   // animation, which is the previous behaviour.
   const WORD_ANIM = flag("--word-anim") || "off";
-  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "auto"].includes(WORD_ANIM)) {
+  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker", "auto"].includes(WORD_ANIM)) {
     console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke, pulse, bounce, shake, wave, jelly, flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp, slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch or auto.');
     process.exit(1);
   }

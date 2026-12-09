@@ -149,7 +149,7 @@ export const WORD_ANIMS = [
   "bounce", "shake", "wave", "jelly", "flip", "slide", "glow",
   "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp",
   "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch",
-  "in-left", "in-right", "swirl", "rubber", "flicker",
+  "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker",
   "auto",
 ];
 
@@ -160,11 +160,15 @@ export const WORD_ANIMS = [
 // wobble appears exactly ONCE in this pool: it is fine as an occasional
 // per-word accent, but when it showed up all over the song it read as
 // "everything is spinning". One slot in ~27 = rare and randomized.
+// Horizontal and vertical entrances are balanced on purpose: the first cut
+// only ever seemed to come from the left because the vertical moves were a
+// minor share of the pool.
 const AUTO_WORD_ANIMS = [
   "glow", "bounce", "jelly", "pulse", "reveal", "wave", "flip", "slide",
-  "karaoke", "drop", "drop", "spin", "squash", "zoom", "blur", "tilt",
-  "stamp", "slide-down", "slide-down", "slide-up", "typewriter", "flip-y",
-  "glitch", "wobble", "in-left", "in-right", "swirl", "rubber", "flicker",
+  "karaoke", "drop", "drop", "in-top", "in-top", "slide-down", "slide-down",
+  "slide-up", "in-bottom", "spin", "squash", "zoom", "blur", "tilt",
+  "stamp", "typewriter", "flip-y", "glitch", "wobble", "in-left", "in-right",
+  "swirl", "rubber", "flicker",
 ];
 
 // Whole-word accents are red/blue only (green/orange were too much on a full
@@ -416,6 +420,20 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5) {
       ...st,
       opacity: clamp01(local * 3),
       transform: `translateX(${((1 - inE) * 38).toFixed(2)}px)`,
+    };
+  }
+  if (mode === "in-top") {
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `translateY(${(-(1 - inE) * 40).toFixed(2)}px)`,
+    };
+  }
+  if (mode === "in-bottom") {
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `translateY(${((1 - inE) * 40).toFixed(2)}px)`,
     };
   }
   if (mode === "swirl") {
