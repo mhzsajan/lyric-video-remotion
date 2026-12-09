@@ -111,12 +111,19 @@ the artist's hard end cut instead of the reference's fade-out.
 - **Base: white.** Most lines should be pure white.
 - **Density:** roughly one line in two carries a single accent word; long lines
   get colour less often. The reference was ~22% of text frames.
-- **Whole-word accents:** red `#FF2D2D` or blue `#0A84FF` only.
-- **Letter accents:** any palette colour, but **max 2 colours per word**
-  (alternating), never a full-palette walk.
-- **Current palette** ("Core vivds", primaries only):
-  `#FF2D2D` red, `#FF8A00` orange, `#FFB300` amber, `#30D158` green,
-  `#0A84FF` blue, `#FF2D95` magenta.
+- **Whole-word accents:** red `#FF2D2D` or blue `#0A84FF` only, and red is
+  twice as likely as blue (the artist asked for more red).
+- **Letter accents are a DIFFERENT thing from word accents**: every grapheme
+  is its own unit and may take its own colour, but **max 2 colours per word**
+  and never a full-palette walk. Red is weighted 3x when picking.
+- **Never pair orange with blue** inside one word.
+- **No green** in the palette (artist request).
+- **Current palette** (primaries only):
+  `#FF2D2D` red, `#FF8A00` orange, `#FFB300` amber, `#0A84FF` blue,
+  `#FF2D95` magenta.
+- **No solid boxes behind text.** On an Add/Screen plate a solid box glows as a
+  rectangle. Transparent tints were tried and also dropped by the artist --
+  keep it to text, underlines and glow.
 - **OLED stage notes:** pure black stays off; avoid dark navy/maroon/purple
   (invisible on LED); warm white is easier on the eyes for long holds;
   saturated mid-bright colours pop hardest.
@@ -126,14 +133,17 @@ the artist's hard end cut instead of the reference's fade-out.
 ## 6. Motion doctrine
 
 - Entrances are **one-shot** and settle. After that a word is mostly still.
-- **Sparse idle** (`~50%` of words): five kinds -- bob, sway, tilt, breathe,
-  micro-shimmer -- each with its own amplitude/frequency/phase, beat-locked.
-  Never the same idle on every word.
+- **Sparse idle** (`~65%` of words, the rest hold still): five NON-rotating
+  kinds -- bob Y, sway X, breathe, micro-shimmer, diagonal drift -- each with
+  its own amplitude (2.5-6.5 px), frequency (0.25-0.6x beat) and phase. Sway is
+  the rarest. **No rotation in idle**: "round round" was the complaint.
+- **Everything varies per word**: the word move, the letter move, the entrance
+  duration (0.22-0.5 s) and the letter size are all seeded per word, so even
+  the same move never plays twice the same way.
 - **BPM-aware**: pass `--bpm` (85 for Kancho Maya). Glow swells once per beat;
-  shake/wave/idle phases derive from the beat.
-- **No perpetual rotation everywhere.** `wobble` exists once in the auto pool
-  (~4% of words). `spin/tilt/flip` are allowed; a rotation on every word is not.
-- Entrance durations vary 0.22-0.5 s per word.
+  wave/idle phases derive from the beat.
+- **No perpetual rotation everywhere.** `wobble` exists once in the auto pool;
+  `spin/tilt/flip` are fine, but rotation on every word is not.
 - Exits: hard cut at the timed end (artist requirement).
 
 ---

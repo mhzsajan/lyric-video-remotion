@@ -162,15 +162,14 @@ export const WORD_ANIMS = [
 // "everything is spinning". One slot in ~27 = rare and randomized.
 const AUTO_WORD_ANIMS = [
   "glow", "bounce", "jelly", "pulse", "reveal", "wave", "flip", "slide",
-  "karaoke", "drop", "spin", "squash", "zoom", "blur", "tilt", "stamp",
-  "slide-down", "slide-up", "typewriter", "flip-y", "glitch", "wobble",
-  "in-left", "in-right", "swirl", "rubber", "flicker",
+  "karaoke", "drop", "drop", "spin", "squash", "zoom", "blur", "tilt",
+  "stamp", "slide-down", "slide-down", "slide-up", "typewriter", "flip-y",
+  "glitch", "wobble", "in-left", "in-right", "swirl", "rubber", "flicker",
 ];
 
 // Whole-word accents are red/blue only (green/orange were too much on a full
-// word). Per-LETTER accents are a different thing entirely: every letter is
-// its own unit and draws from the full vivid palette.
-const WORD_ACCENTS = ["#FF2D2D", "#0A84FF"];
+// word), with red twice as likely as blue.
+const WORD_ACCENTS = ["#FF2D2D", "#FF2D2D", "#0A84FF"];
 
 /**
  * Visual state of one word at time t.
@@ -509,25 +508,32 @@ function animatedWords(text, opts) {
     // small, varied drift (bob / sway / tilt / breathe) so the line feels alive
     // without every word wobbling the same way. This is the sway the user
     // liked -- just randomized per word instead of running on all of them.
-    // Half the words get some life, each a different kind -- bob, sway, tilt,
-    // breathe or a fast micro-shimmer -- so nothing sits dead but no two words
-    // move the same way either.
+    // Most words keep living after they land. Kinds are deliberately
+    // NON-rotating -- the "round round" look was the complaint -- and each has
+    // its own amplitude/frequency/phase, so no two words move the same way.
+    //   1 bob Y | 2 sway X | 3 breathe | 4 shimmer | 5 diagonal drift
+    const IDLE_KINDS = [1, 1, 2, 2, 3, 3, 4, 5];
     const idleRoll = pseudo(i * 7 + index * 3);
-    const idleKind = idleRoll < 0.5 ? 0 : 1 + Math.floor(pseudo(i * 5 + 1) * 5);
+    const idleKind =
+      idleRoll < 0.35
+        ? 0
+        : IDLE_KINDS[
+            Math.floor(pseudo(i * 5 + 1) * IDLE_KINDS.length) % IDLE_KINDS.length
+          ];
     const idlePhase =
-      beat * Math.PI * 2 * (0.7 + pseudo(i * 13 + 4) * 1.1) + i * 1.2;
-    const idleAmp = 0.8 + pseudo(i * 11 + 2) * 1.4;
+      beat * Math.PI * 2 * (0.25 + pseudo(i * 13 + 4) * 0.35) + i * 1.2;
+    const idleAmp = 2.5 + pseudo(i * 11 + 2) * 4.0;
     const idle =
       idleKind === 1
         ? ` translateY(${(Math.cos(idlePhase) * idleAmp).toFixed(2)}px)`
         : idleKind === 2
           ? ` translateX(${(Math.sin(idlePhase) * idleAmp).toFixed(2)}px)`
           : idleKind === 3
-            ? ` rotate(${(Math.sin(idlePhase) * 0.8).toFixed(2)}deg)`
+            ? ` scale(${(1 + Math.sin(idlePhase) * 0.02).toFixed(4)})`
             : idleKind === 4
-              ? ` scale(${(1 + Math.sin(idlePhase) * 0.012).toFixed(4)})`
+              ? ` translate(${(Math.sin(t * 9 + i) * 1.2).toFixed(2)}px, ${(Math.cos(t * 7 + i) * 1.0).toFixed(2)}px)`
               : idleKind === 5
-                ? ` translate(${(Math.sin(t * 38 + i) * 0.6).toFixed(2)}px, ${(Math.cos(t * 33 + i) * 0.5).toFixed(2)}px)`
+                ? ` translate(${(Math.sin(idlePhase) * idleAmp * 0.7).toFixed(2)}px, ${(Math.cos(idlePhase) * idleAmp * 0.7).toFixed(2)}px)`
                 : "";
     const pct =
       sizeMode === "word"
@@ -551,23 +557,7 @@ function animatedWords(text, opts) {
     // some words get one, and it draws on as the word arrives. At most one
     // boxed word per line.
     const wordIn = clamp01((t - wordStart) / 0.25);
-    // Occasional TRANSPARENT colour wash behind one word of a line -- a soft
-    // tint, a blurred blob, a horizontal sweep or a thin stripe. Never a solid
-    // box: on an Add/Screen stage plate a solid box glows as a rectangle.
-    const boxRoll = pseudo(index * 61 + 4);
-    const boxWord = boxRoll < 0.18 ? Math.floor(pseudo(index * 67 + 8) * words.length) : -1;
-    const boxKind =
-      boxWord === i
-        ? ["tint", "blob", "sweep", "stripe"][
-            Math.floor(pseudo(index * 71 + 2) * 4) % 4
-          ]
-        : null;
-    const boxColor = boxKind
-      ? PALETTE[
-          Math.floor(pseudo(index * 73 + 6) * PALETTE.length) % PALETTE.length
-        ]
-      : null;
-    const hasUnderline = !boxKind && pseudo(index * 29 + i * 13 + 5) < 0.5;
+    const hasUnderline = pseudo(index * 29 + i * 13 + 5) < 0.5;
     const underlineColor = wordColor || "#ffffff";
     return (
       <React.Fragment key={i}>
@@ -577,37 +567,13 @@ function animatedWords(text, opts) {
             // inline-block so a scale() has its own box to act on; on a plain
             // inline span the transform would apply to the whole line.
             display: "inline-block",
-            ...(hasUnderline || boxKind ? { position: "relative" } : {}),
+            ...(hasUnderline ? { position: "relative" } : {}),
             ...(pct ? { fontSize: pct } : {}),
             ...(wordColor ? { color: wordColor } : {}),
             ...ws,
             transform: (ws.transform || "") + idle,
           }}
         >
-          {boxKind ? (
-            <span
-              style={{
-                position: "absolute",
-                left: "-0.18em",
-                right: "-0.18em",
-                top: boxKind === "stripe" ? "auto" : "-0.10em",
-                bottom: boxKind === "stripe" ? "-0.20em" : "-0.10em",
-                height: boxKind === "stripe" ? "0.10em" : undefined,
-                borderRadius: "0.12em",
-                opacity: wordIn * (boxKind === "blob" ? 0.75 : 0.6),
-                background:
-                  boxKind === "blob"
-                    ? `radial-gradient(ellipse at 50% 60%, ${boxColor} 0%, transparent 70%)`
-                    : boxKind === "sweep"
-                      ? `linear-gradient(90deg, transparent 0%, ${boxColor} 18%, ${boxColor} 82%, transparent 100%)`
-                      : boxKind === "stripe"
-                        ? boxColor
-                        : `linear-gradient(180deg, ${boxColor}55, ${boxColor}1A)`,
-                filter: boxKind === "blob" ? "blur(9px)" : undefined,
-                zIndex: -1,
-              }}
-            />
-          ) : null}
           {hasUnderline ? (
             <span
               style={{
@@ -640,7 +606,7 @@ function animatedWords(text, opts) {
                   ]
                 : letterAnim,
             t, wordStart, wordEnd: w.end,
-            colorMode: !boxKind && colorKind === "letter" ? colorMode : null,
+            colorMode: colorKind === "letter" ? colorMode : null,
             cueIndex: index, wordIdx: i, bpm,
           })}
         </span>
@@ -669,15 +635,17 @@ function animatedWords(text, opts) {
 // (fade, blur, wipe, flicker) are the safest for long holds.
 export const LETTER_ANIMS = [
   "off", "fade", "rise", "pop", "wipe",
-  "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker",
+  "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop",
   "auto",
 ];
 
 // "auto" gives every word its own letter move too -- one fixed letter
 // animation for the whole song was half of why everything felt the same.
-// swing stays out of the automatic pool; flip is fine.
+// swing stays out of the automatic pool; flip is fine. rise/drop (from below
+// / from above) are weighted up for top-down variety.
 const AUTO_LETTER_ANIMS = [
-  "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "jumble", "flicker",
+  "fade", "rise", "rise", "drop", "drop", "pop", "wipe", "wave", "bounce",
+  "flip", "blur", "jumble", "flicker",
 ];
 
 /** Visual state of one letter at time t, relative to its word's arrival. */
@@ -729,6 +697,10 @@ export function letterState(mode, elapsed, letterIndex, beatHz = 1.5) {
     // Paint-only: the safest expressive letter effect for Devanagari.
     return { opacity: inE, filter: `blur(${((1 - inE) * 7).toFixed(2)}px)` };
   }
+  if (mode === "drop") {
+    // Falls in from above, one letter after another.
+    return { opacity: inE, transform: `translateY(${(-(1 - inE) * 10).toFixed(1)}px)` };
+  }
   if (mode === "swing") {
     return { opacity: inE, transform: `rotate(${((1 - inE) * 6).toFixed(1)}deg)` };
   }
@@ -772,15 +744,30 @@ function letterNodes(text, opts) {
   // TRUE per-letter colour: every grapheme is its own unit. The starting point
   // is seeded per word, then each letter walks the palette, so a word reads as
   // a short colour run instead of one flat hue.
-  const colorOffset =
-    Math.floor(
-      pseudo((cueIndex ?? wordIndex) * 13 + (wordIdx ?? letterIndexBase) * 7) *
-        PALETTE.length
-    ) % PALETTE.length;
+  // Red is weighted 3x when picking colours (artist request); the other
+  // primaries keep weight 1.
+  const weightedIndex = (n) => {
+    const r = pseudo(n) * (3 + PALETTE.length - 1);
+    let acc = 0;
+    for (let k = 0; k < PALETTE.length; k++) {
+      acc += k === 0 ? 3 : 1;
+      if (r < acc) return k;
+    }
+    return 0;
+  };
+  const colorOffset = weightedIndex(
+    (cueIndex ?? wordIndex) * 13 + (wordIdx ?? letterIndexBase) * 7
+  );
   // At most TWO colours in one word, alternating letter by letter. A word
   // walking the whole palette looked like a toy, not a lyric.
   const colorA = PALETTE[colorOffset];
-  const colorB = PALETTE[(colorOffset + 2) % PALETTE.length];
+  let colorB = PALETTE[(colorOffset + 2) % PALETTE.length];
+  // Orange and blue are never mixed inside one word.
+  const ORANGE = "#FF8A00";
+  const BLUE = "#0A84FF";
+  if ((colorA === ORANGE && colorB === BLUE) || (colorA === BLUE && colorB === ORANGE)) {
+    colorB = PALETTE[(colorOffset + 1) % PALETTE.length];
+  }
   const colorAt = (i) => (i % 2 === 0 ? colorA : colorB);
 
   // Nothing to vary in a single grapheme, and animating it would be a no-op.

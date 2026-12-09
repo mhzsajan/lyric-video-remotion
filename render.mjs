@@ -834,7 +834,18 @@ async function run(audioPath, lrcPath) {
   const outDir = path.join(HERE, "out");
   fs.mkdirSync(outDir, { recursive: true });
   const defaultExt = PREVIEW ? ".mp4" : FORMAT === "mov" ? ".mov" : ".mp4";
-  const outPath = flag("--out") || path.join(outDir, title + defaultExt);
+  let outPath = flag("--out") || path.join(outDir, title + defaultExt);
+  // Put the font in the file name: a folder of lyric renders is a folder of
+  // near-identical names, and the face is the one thing you want to tell apart
+  // when you keep several versions of the same song.
+  const fontTag = legacy ? legacy.family : fontFamilyName || flag("--font");
+  if (fontTag) {
+    const ext = path.extname(outPath);
+    const base = outPath.slice(0, outPath.length - ext.length);
+    if (!base.toLowerCase().includes(String(fontTag).toLowerCase())) {
+      outPath = base + " [" + fontTag + "]" + ext;
+    }
+  }
 
   // Style travels as composition PROPS, not environment variables. Remotion
   // statically replaces process.env.X at build time, and an unset variable

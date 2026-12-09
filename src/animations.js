@@ -126,13 +126,12 @@ export function sizeFor(seedText, index, amount, salt = "") {
 }
 
 // Bright, readable-on-black palette for lyric overlays (Add/Screen friendly).
-// Per-LETTER palette: the "Core vivds" set the user picked from the colour
-// sheet -- red, orange, amber, green, blue, magenta.
+// No green (artist request), and orange is never paired with blue in one word
+// (enforced in LyricOverlay.jsx).
 export const PALETTE = [
   "#FF2D2D", // red
   "#FF8A00", // orange
   "#FFB300", // amber
-  "#30D158", // green
   "#0A84FF", // blue
   "#FF2D95", // magenta
 ];
