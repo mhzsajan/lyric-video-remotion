@@ -20,7 +20,7 @@
 // "does it look small" problem is a width problem, not a taste problem.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -93,6 +93,25 @@ async function main() {
     return;
   }
   const size = flag("--size", "96");
+  const frame = Number(flag("--frame", "5625"));
+  // --tier-a: every Tier A (Unicode, zero-risk) face in the font repo, instead
+  // of the curated shortlist above. --slice a:b keeps one sheet readable: 58
+  // rows in one image is a wall, 29 rows is a comparison.
+  let candidates = CANDIDATES;
+  if (process.argv.includes("--tier-a")) {
+    const p1 = path.join(ROOT, "..", "nepali-legacy-fonts", "sweep.json");
+    const p2 = "C:\\Users\\Admin\\tools\\nepali-legacy-fonts\\sweep.json";
+    const sweep = JSON.parse(readFileSync(existsSync(p1) ? p1 : p2, "utf8"));
+    const entries = Array.isArray(sweep) ? sweep : sweep.fonts || [];
+    candidates = entries
+      .filter((e) => String(e.class || "").toUpperCase() === "UNICODE")
+      .map((e) => [e.slug, null, "Tier A"]);
+  }
+  const slice = flag("--slice", "");
+  if (slice) {
+    const [a, b] = slice.split(":").map(Number);
+    candidates = candidates.slice(a, Number.isFinite(b) ? b : undefined);
+  }
 
   const { bundle } = await import("@remotion/bundler");
   const { renderStill } = await import("@remotion/renderer");
@@ -128,7 +147,7 @@ async function main() {
   };
 
   const rows = [];
-  for (const [slug, explicit, note] of CANDIDATES) {
+  for (const [slug, explicit, note] of candidates) {
     const file = explicit ? path.join(repo, slug, explicit) : pickFont(repo, slug);
     if (!file || !existsSync(file)) {
       console.log("  skip " + slug + "  (no font found)");
@@ -168,7 +187,7 @@ async function main() {
       composition,
       serveUrl,
       output: png,
-      frame: 5625,
+      frame,
       inputProps: clean,
       imageFormat: "png",
       overwrite: true,
@@ -210,10 +229,19 @@ async function main() {
     rows.map((r) => r.png + "\t" + r.family + (r.note ? "  (" + r.note + ")" : "")).join("\n") + "\n",
     "utf8"
   );
-  execFileSync(py, [path.join(HERE, "tile_sheet.py"), listPath, out], {
-    stdio: "inherit",
-    windowsHide: true,
-  });
+  execFileSync(
+    py,
+    [
+      path.join(HERE, "tile_sheet.py"),
+      listPath,
+      out,
+      // The band now sits in the UPPER part of the frame (stage-safe), so the
+      // default lower-band crop would miss the text entirely.
+      "--crop",
+      flag("--crop", "150,120,1550,470"),
+    ],
+    { stdio: "inherit", windowsHide: true }
+  );
   rmSync(path.join(ROOT, "out", "sheet-list.txt"), { force: true });
   console.log("  wrote " + path.relative(ROOT, out));
 }

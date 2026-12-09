@@ -150,6 +150,7 @@ export const WORD_ANIMS = [
   "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp",
   "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch",
   "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker",
+  "fill",
   "auto",
 ];
 
@@ -168,7 +169,7 @@ const AUTO_WORD_ANIMS = [
   "karaoke", "drop", "drop", "in-top", "in-top", "slide-down", "slide-down",
   "slide-up", "in-bottom", "spin", "squash", "zoom", "blur", "tilt",
   "stamp", "typewriter", "flip-y", "glitch", "wobble", "in-left", "in-right",
-  "swirl", "rubber", "flicker",
+  "swirl", "rubber", "flicker", "fill", "fill",
 ];
 
 // Whole-word accents are red/blue only (green/orange were too much on a full
@@ -408,6 +409,21 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5) {
       transform: `translateX(${dx.toFixed(2)}px)`,
     };
   }
+  if (mode === "fill") {
+    // Karaoke fill: a left-to-right gradient painted along the sung progress,
+    // clipped to the glyphs. Paint-only, so it is Devanagari-safe.
+    const pct = (p * 100).toFixed(1);
+    return {
+      ...st,
+      opacity: 1,
+      textShadow: "none",
+      backgroundImage: `linear-gradient(90deg, #FFFFFF 0% ${pct}%, rgba(255,255,255,0.22) ${pct}% 100%)`,
+      WebkitBackgroundClip: "text",
+      backgroundClip: "text",
+      color: "transparent",
+      WebkitTextFillColor: "transparent",
+    };
+  }
   if (mode === "in-left") {
     return {
       ...st,
@@ -473,7 +489,7 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5) {
  */
 function animatedWords(text, opts) {
   const { seed, index, anim, sizeMode, sizeVar, t, cueTime, cueEnd,
-          letterAnim, letterSizeVar, colorMode, bpm } = opts;
+          letterAnim, letterSizeVar, colorMode, bpm, beatOffset } = opts;
   const words = wordTimings({ text, time: cueTime, end: cueEnd });
   if (words.length === 0) return text;
 
@@ -481,15 +497,32 @@ function animatedWords(text, opts) {
   // Musical phase: when a BPM is known every oscillation runs on beats, so the
   // shake/glow/idle land with the music instead of on arbitrary timers.
   const beatHz = Number(bpm) > 0 ? Number(bpm) / 60 : 1.5;
-  const beat = t * beatHz;
+  // --offset (seconds to the first beat) shifts the whole grid onto the music.
+  const beat = (t - (Number(beatOffset) || 0)) * beatHz;
   let prevWm = null;
   // One accent word per colored line. ~1 line in 3 gets any colour at all, which
   // is the reference's density (it was 22% of text frames there). Long lines get
   // colour less often -- too many words with colour reads as noise.
   const colorChance = words.length > 4 ? 0.28 : words.length > 2 ? 0.4 : 0.5;
   const lineColored = !!colorMode && pseudo(index * 41 + 3) < colorChance;
+  // EMPHASIS ENGINE: instead of a uniform random word, score each word by how
+  // much it wants the accent -- length, line-final position, punctuation --
+  // plus a seeded tie-break. Long meaningful words win over particles.
+  const emphasisScore = (w, i) => {
+    const txt = String(w.text || "").trim();
+    let s = 0;
+    if (txt.length >= 5) s += 2;
+    else if (txt.length <= 2) s -= 1;
+    if (i === words.length - 1) s += 1.5;
+    if (/[?!॥]$/.test(txt)) s += 1;
+    if (/[,;…]$/.test(txt)) s += 0.5;
+    return s + pseudo(index * 101 + i * 37) * 1.2;
+  };
   const accentWord = lineColored
-    ? Math.floor(pseudo(index * 7 + 1) * words.length) % words.length
+    ? words.reduce(
+        (best, w, i) => (emphasisScore(w, i) > emphasisScore(words[best], best) ? i : best),
+        0
+      )
     : -1;
   // Letter-level accent is the more expressive one, so it gets the larger
   // share: per-letter and per-word are different looks, not the same one.
@@ -606,7 +639,7 @@ function animatedWords(text, opts) {
               }}
             />
           ) : null}
-          {letterNodes(w.text, {
+          {wm === "fill" ? w.text : letterNodes(w.text, {
             seed, wordIndex: index, letterIndexBase: i,
             // Per-letter SIZE only on some words. The shirorekha is continuous
             // across a word, so letters.js caps it at 3%; keeping it occasional
@@ -654,7 +687,15 @@ function animatedWords(text, opts) {
 export const LETTER_ANIMS = [
   "off", "fade", "rise", "pop", "wipe",
   "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop",
+  "decrypt",
   "auto",
+];
+
+// Graphemes the decrypt reveal scrambles through before resolving.
+const DECRYPT_POOL = [
+  "क", "ख", "ग", "घ", "च", "ज", "झ", "ट", "ड", "ण", "त", "द", "न", "प",
+  "फ", "ब", "म", "य", "र", "ल", "व", "श", "स", "ह", "ा", "ि", "ु", "े",
+  "ो", "्", "ं",
 ];
 
 // "auto" gives every word its own letter move too -- one fixed letter
@@ -663,7 +704,7 @@ export const LETTER_ANIMS = [
 // / from above) are weighted up for top-down variety.
 const AUTO_LETTER_ANIMS = [
   "fade", "rise", "rise", "drop", "drop", "pop", "wipe", "wave", "bounce",
-  "flip", "blur", "jumble", "flicker",
+  "flip", "blur", "jumble", "flicker", "decrypt",
 ];
 
 /** Visual state of one letter at time t, relative to its word's arrival. */
@@ -804,11 +845,28 @@ function letterNodes(text, opts) {
 
   return letters.map((ch, i) => {
     const style = {};
+    let shown = ch;
     if (sizeOn) {
       const pct = letterSizePct(letterSizeVar, seed, wordIndex, base + i);
       if (pct) style.fontSize = pct;
     }
-    if (animOn) Object.assign(style, letterState(letterAnim, elapsed, i, beatHz));
+    if (animOn) {
+      if (letterAnim === "decrypt") {
+        // Scramble each grapheme through random Devanagari shapes, resolving
+        // left to right. The glyphs change on purpose, so the headline breaks
+        // for a moment -- that IS the effect.
+        const p = clamp01((elapsed - i * 0.035) / 0.25);
+        if (p < 1) {
+          const k = Math.floor(
+            pseudo(i * 13 + Math.floor(elapsed * 18)) * DECRYPT_POOL.length
+          );
+          shown = DECRYPT_POOL[k % DECRYPT_POOL.length];
+          style.opacity = 0.9;
+        }
+      } else {
+        Object.assign(style, letterState(letterAnim, elapsed, i, beatHz));
+      }
+    }
     if (colorOn) {
       style.color = colorAt(i);
     }
@@ -820,7 +878,7 @@ function letterNodes(text, opts) {
           ...style,
         }}
       >
-        {ch}
+        {shown}
       </span>
     );
   });
@@ -915,6 +973,12 @@ export function cueStyle(style, p, q, j) {
       s.transform = `translateY(${((1 - inE) * 38).toFixed(2)}px)`;
       s.filter = `blur(${((1 - inE) * 5).toFixed(2)}px)`;
       break;
+    case "mask":
+      // The masked line reveal: the clip opens from the bottom while the line
+      // rises into it, so text appears to slide up out of the frame edge.
+      s.clipPath = `inset(${((1 - inE) * 100).toFixed(1)}% 0 0 0)`;
+      s.transform = `translateY(${((1 - inE) * 34).toFixed(1)}px)`;
+      break;
     case "fade":
     default:
       break;
@@ -922,7 +986,7 @@ export function cueStyle(style, p, q, j) {
   return s;
 }
 
-export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm }) => {
+export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm, beatOffset }) => {
   const frame = useCurrentFrame();
   const { fps, width: W_FRAME, height: H_FRAME } = useVideoConfig();
   const t = frame / fps;
@@ -1074,6 +1138,27 @@ const cue = cues[idx];
 const since = t - cue.time;
 const until = cue.end - t;
 
+// STACK placement: a stanza's lines stay on screen and pile up from the top
+// of the frame downward, newest at the bottom. A stanza breaks when the gap
+// between two cues is longer than STACK_GAP, or when the last line ends.
+const STACK_GAP = 1.2;
+const STACK_MAX = 4;
+const stackLines = (() => {
+  if (mode !== "stack" || idx < 0) return [];
+  if (t > cues[idx].end) return [];
+  const lines = [cues[idx]];
+  let j = idx - 1;
+  while (
+    j >= 0 &&
+    lines.length < STACK_MAX &&
+    cues[j + 1].time - cues[j].end <= STACK_GAP
+  ) {
+    lines.unshift(cues[j]);
+    j--;
+  }
+  return lines;
+})();
+
 // -- AUTO-FIT ---------------------------------------------------------------
 //
 // A long line wraps, and a wrapped block grows DOWNWARD from a fixed top, so a
@@ -1151,9 +1236,9 @@ const fit = (text, size, bandWidth) => {
  * independently, so a block boundary is a cross-fade between two layouts
  * instead of the text teleporting.
  */
-function renderCue(cueObj, isPrev, life) {
+function renderCue(cueObj, isPrev, life, opts = {}) {
   const pres = presentationAt(cueObj.index);
-  const g = geometry(pres.place, position, W_FRAME, H_FRAME);
+  const g = opts.g || geometry(pres.place, position, W_FRAME, H_FRAME);
 
   // `--color random|palette|hue` picks deterministic bright colors.
   // Per-word / per-letter coloring (not whole sentence) when a color mode is on.
@@ -1186,7 +1271,7 @@ function renderCue(cueObj, isPrev, life) {
   const content = spans
     ? animatedWords(cueObj.text, {
         seed: master, index: cueObj.index, anim, sizeMode, sizeVar, t,
-        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode, bpm,
+        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode, bpm, beatOffset,
       })
     : sizeMode === "word"
       ? wordSpans(cueObj.text, master, cueObj.index, Number(sizeVar) || 0, colorMode)
@@ -1218,12 +1303,17 @@ function renderCue(cueObj, isPrev, life) {
   // overwrite took the band's top offset with it.
   // No continuous drift and no beat pulse: after the entrance the line holds
   // perfectly still. (The old 10px sway + 2% per-beat scale was the wobble.)
-  const cs = cueStyle(pickedFor(cueObj.index), since / ENTER, until / EXIT, jitterFor(master, cueObj.index));
+  // In stack mode an already-sung line must stay on screen until the stanza
+  // ends, so its exit is held instead of cut at its own end.
+  const csSince = opts.hold ? t - cueObj.time : since;
+  const csUntil = opts.hold ? 1e9 : until;
+  const cs = cueStyle(pickedFor(cueObj.index), csSince / ENTER, csUntil / EXIT, jitterFor(master, cueObj.index));
   // Occasional TRUE vertical accent: a short line reads sideways for a beat of
   // visual variety. Only centred, short lines qualify: the rotated block grows
   // to the line's width vertically, so a long line or a low band would overflow
   // the frame. Centred at ~36% with <=10 graphemes always fits.
   const verticalText =
+    !opts.g &&
     pseudo(cueObj.index * 19 + 11) < 0.28 &&
     cueObj.text.length <= 10 &&
     pres.place === "center";
@@ -1287,8 +1377,24 @@ return (
         the one frame where both are visible. Each is placed by its OWN
         presentation, which is what makes a block boundary a cross-fade between
         layouts instead of a jump. */}
-    {prev && prevLife < 1 ? renderCue(prev, true, prevLife) : null}
-    {renderCue(cue, false, 0)}
+    {mode === "stack"
+      ? stackLines.map((c, k) =>
+          renderCue(c, false, 0, {
+            hold: true,
+            g: {
+              kind: "band",
+              left: 10,
+              width: 80,
+              top: 10 + k * ((fontSize * 1.6) / H_FRAME) * 100,
+              align: "center",
+              prevScale: 1,
+            },
+          })
+        )
+      : [
+          prev && prevLife < 1 ? renderCue(prev, true, prevLife) : null,
+          renderCue(cue, false, 0),
+        ]}
 
     {opener}
   </AbsoluteFill>

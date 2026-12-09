@@ -124,6 +124,8 @@ export const RemotionRoot = () => {
         letterVar: 0,
         // Song tempo; 0 = unknown, motion falls back to fixed timers.
         bpm: 0,
+        // Seconds to the first beat, so the grid lines up with the music.
+        beatOffset: 0,
         fps: 30,
         // Preview caps the timeline at the last sung line + 2s. Resolved in
         // calculateMetadata alongside the rest of the length maths.

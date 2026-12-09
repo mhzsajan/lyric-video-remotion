@@ -762,7 +762,7 @@ async function run(audioPath, lrcPath) {
     return;
   }
 
-  const MODES = ["center", "roam", "horizontal", "vertical", "mix"];
+  const MODES = ["center", "roam", "horizontal", "vertical", "mix", "stack"];
   const MODE = flag("--mode") || "";
   if (MODE && !MODES.includes(MODE)) {
     console.error('  Unknown --mode "' + MODE + '". Use ' + MODES.join(", ") + ".");
@@ -877,6 +877,8 @@ async function run(audioPath, lrcPath) {
   // instead of arbitrary timers, so the motion matches the music.
   const bpmRaw = Number(flag("--bpm"));
   if (Number.isFinite(bpmRaw) && bpmRaw > 0) props.bpm = bpmRaw;
+  const offsetRaw = flag("--offset");
+  if (offsetRaw !== undefined) props.beatOffset = Number(offsetRaw) || 0;
   // --mode = how a line is PLACED. Independent of --word-anim, which controls
   // how it is animated once placed.
   //   center     (default) lines stack in the middle, outgoing drifts up
@@ -961,7 +963,7 @@ async function run(audioPath, lrcPath) {
   // still keeping the line's own entrance/exit. "off" keeps whole-line
   // animation, which is the previous behaviour.
   const WORD_ANIM = flag("--word-anim") || "off";
-  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker", "auto"].includes(WORD_ANIM)) {
+  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker", "fill", "auto"].includes(WORD_ANIM)) {
     console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke, pulse, bounce, shake, wave, jelly, flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp, slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch or auto.');
     process.exit(1);
   }
@@ -970,7 +972,7 @@ async function run(audioPath, lrcPath) {
   // strength; per-letter SIZE is clamped hard (0.12) because Devanagari's
   // shirorekha runs continuously across a word and bigger steps snap it in two.
   const LETTER_ANIM = flag("--letter-anim") || "off";
-  if (!["off", "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "auto"].includes(LETTER_ANIM)) {
+  if (!["off", "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop", "decrypt", "auto"].includes(LETTER_ANIM)) {
     console.error('  Unknown --letter-anim "' + LETTER_ANIM + '". Use off, fade, rise, pop, wipe, wave, bounce, flip, blur, swing, jumble, flicker or auto.');
     process.exit(1);
   }
@@ -980,8 +982,10 @@ async function run(audioPath, lrcPath) {
     ? Math.min(Math.max(letterVarRaw, 0), 0.03)
     : 0;
   // mp4 has no alpha: paint the background black so Add/Screen blend keying
-  // is exact. mov keeps a transparent background.
+  // is exact. mov keeps a transparent background. --background overrides it,
+  // e.g. white for a black-on-white look (pair with --color "#000000").
   props.background = FORMAT === "mov" ? "transparent" : "#000000";
+  if (flag("--background")) props.background = flag("--background");
   // The preview length cap lives in calculateMetadata, next to the rest of
   // the duration maths. It used to be a --frames range on the command line,
   // computed from a different number, and the two disagreed (see Root.jsx).
@@ -1200,7 +1204,8 @@ if (BATCH) {
       "    --mode <mode>    center (default) | roam (random spot per line) |\n" +
         "                     horizontal (one left-aligned band; pair with karaoke) |\n" +
         "                     vertical (one centred narrow column) |\n" +
-        "                     mix (all of them, planned across the song)\n" +
+        "                     mix (all of them, planned across the song) |\n" +
+        "                     stack (a stanza's lines pile up from the top, down)\n" +
         "    --mix-block <n>  cues per presentation in mix mode (default 8, min 4).\n" +
         "                     Below 4 it is a flicker, not variety: Allare's\n" +
         "                     median cue is 1.4s.\n" +
@@ -1231,6 +1236,9 @@ if (BATCH) {
       "                      shirorekha is continuous across a word)",
       "    --title-card / --title-card-outro",
       "    --color <#hex>   text colour",
+      "    --background <c> frame background (default #000000 mp4 / transparent\n" +
+        "                     mov). Use #FFFFFF with --color \"#000000\" for\n" +
+        "                     black-on-white.",
       "    --bpm <n>        song tempo; ties shake/glow/wave/drift to the beat",
       "    --seed <text>    animation seed (default: title from the .lrc)",
       "    --batch <dir>    render every audio+.lrc pair in a folder",

@@ -46,6 +46,7 @@ export const STYLES = [
   "spin",
   "wave",
   "float",
+  "mask",
 ];
 
 /**
