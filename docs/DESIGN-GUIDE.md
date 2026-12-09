@@ -13,7 +13,8 @@ Companion docs: [AGENTS.md](../AGENTS.md) (how the pipeline works),
 
 A **stage backdrop lyric overlay** for Nepali songs:
 
-- 1920x1080 @ 30 fps, H.264 mp4, **pure black plate**, no audio (unless asked).
+- 1920x1080 @ 30 fps, H.264 mp4, **pure black plate**. Audio is included by
+  default; stage overlays pass `--no-audio` (and then must pass `--length`).
 - Layered over a camera feed in Videosync2 with **Add/Screen** blend -- black
   disappears, everything bright adds.
 - Lyrics are timed from an LRC pair: `*.remotion_start.lrc` and
@@ -28,7 +29,8 @@ A **stage backdrop lyric overlay** for Nepali songs:
 These were stated directly and repeatedly. Do not "improve" them away.
 
 1. **End timing is exact.** A word must disappear at its timed end -- hard cut,
-   no early fade. `EXIT = 0` in `src/LyricOverlay.jsx`.
+   no early fade. `EXIT = 0` in `src/LyricOverlay.jsx`. (`stack` mode is the one
+   exception: it holds a line until its stanza ends -- section 7.)
 2. **Stay in the upper part of the frame.** Bottom ~25-30% is unsafe on stage.
 3. **Working fonts only.** Tier A Unicode fonts from `nepali-legacy-fonts`
    unless the song has no risky glyphs. Never a legacy font without checking.
@@ -37,9 +39,10 @@ These were stated directly and repeatedly. Do not "improve" them away.
    mostly still.
 5. **Sparse colour.** White is the default. Accents are occasional, never a
    rainbow. **At most 2 colours in one word.** Whole-word accents: red/blue
-   only (green/orange only on letters).
+   only (the other palette colours appear only on letters).
 6. **No solid boxes behind text.** On an Add/Screen plate a solid box glows as a
-   rectangle. Use transparent washes instead.
+   rectangle -- and transparent washes were dropped too. Text, underlines and
+   glow only.
 7. **BPM matters.** Pass `--bpm` so oscillations land on the beat grid.
 
 ---
@@ -109,8 +112,8 @@ the artist's hard end cut instead of the reference's fade-out.
 ## 5. Colour doctrine
 
 - **Base: white.** Most lines should be pure white.
-- **Density:** roughly one line in two carries a single accent word; long lines
-  get colour less often. The reference was ~22% of text frames.
+- **Density:** roughly one line in three carries a single accent word; long
+  lines get colour less often. The reference was ~22% of text frames.
 - **Whole-word accents:** red `#FF2D2D` or blue `#0A84FF` only, and red is
   twice as likely as blue (the artist asked for more red).
 - **Letter accents are a DIFFERENT thing from word accents**: every grapheme
@@ -135,8 +138,10 @@ the artist's hard end cut instead of the reference's fade-out.
 - Entrances are **one-shot** and settle. After that a word is mostly still.
 - **Sparse idle** (`~65%` of words, the rest hold still): five NON-rotating
   kinds -- bob Y, sway X, breathe, micro-shimmer, diagonal drift -- each with
-  its own amplitude (2.5-6.5 px), frequency (0.25-0.6x beat) and phase. Sway is
-  the rarest. **No rotation in idle**: "round round" was the complaint.
+  its own seeded amplitude, frequency and phase (bob/sway/drift 2.5-6.5 px at
+  0.25-0.6x beat; breathe a 2% scale; shimmer a fixed 1-1.2 px jitter).
+  Shimmer and diagonal drift are the rarest kinds. **No rotation in idle**:
+  "round round" was the complaint.
 - **Everything varies per word**: the word move, the letter move, the entrance
   duration (0.22-0.5 s) and the letter size are all seeded per word, so even
   the same move never plays twice the same way.
@@ -151,38 +156,47 @@ the artist's hard end cut instead of the reference's fade-out.
 ## 7. Layout doctrine
 
 - Safe area: keep text above ~70% of frame height. Current geometry:
-  roam y 16-40%, centre top 36%, bands top 16-36%.
+  roam y 16-40%; centre top 36%; bands top 36% by default (16% with
+  `--position top`); stack starts at 10% and steps down 1.6x the font size per
+  line, up to 4 lines.
 - Roam x: 28-72% with `maxWidth: 56vw` -- wide scatter without clipping.
-- Mix deck rotates horizontal / vertical / centre / roam in blocks of 4 cues.
-- Occasional true vertical accent: short (<= 10 graphemes) centred lines rotate
-  -90 deg, ~28% of eligible lines.
+- Mix deals a shuffled deck of the eight presentations (horizontal / vertical /
+  centre / roam, each in a word and a phrase unit), one per block of
+  `--mix-block` cues (default 8; the house style above uses 4).
+- Occasional true vertical accent: short (<= 10 characters) centred lines
+  rotate -90 deg, ~28% of eligible lines.
+- Stack keeps up to 4 lines of a stanza on screen (a gap over 1.2 s starts a new
+  stanza), so earlier lines leave when the stanza ends, not at their own cue end.
 
 ---
 
 ## 8. Animation inventory
 
-**Line styles (17):** fade, rise, pop, slide-left, slide-right, typewriter,
-blur-in, zoom-through, glow, bounce, swing, flip, drop, squash, spin, wave,
-float.
+**Line styles (18 in the pool):** fade, rise, pop, slide-left, slide-right,
+typewriter, blur-in, zoom-through, glow, bounce, swing, flip, drop, squash,
+spin, wave, float, mask. (`--style` can only pin the first nine; the rest are
+chosen automatically.)
 
 **Word animations:** off, reveal, karaoke, pulse, bounce, shake, wave, jelly,
 flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp,
 slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch, in-left,
-in-right, swirl, rubber, flicker, **auto** (a different move per word, never
-twice in a row).
+in-right, in-top, in-bottom, swirl, rubber, flicker, fill, **auto** (a
+different move per word, never twice in a row within a line).
 
 **Letter animations:** off, fade, rise, pop, wipe, wave, bounce, flip, blur,
-swing, jumble, flicker, **auto** (a different move per word).
+swing, jumble, flicker, drop, decrypt, **auto** (each word gets its own move).
 
 **Size:** `--size-mode word|phrase|off`, `--size-var 0..0.45` with
 small/normal/big buckets, `--letter-var 0..0.03`.
 
-**Colour:** `--color palette|hue|#hex`.
+**Colour:** `--color palette|hue|#hex` (`hue` currently resolves to the same
+palette).
 
-**Placement:** `--mode center|roam|horizontal|vertical|mix`, `--mix-block`,
-`--mix-plan`.
+**Placement:** `--mode center|roam|horizontal|vertical|mix|stack`,
+`--mix-block`, `--mix-plan`.
 
-**Timing/music:** `--bpm`, `--length`, `--fps`, `--gpu`.
+**Timing/music/output:** `--bpm`, `--offset`, `--loudness`, `--length`,
+`--fps`, `--gpu`, `--format`.
 
 ---
 
@@ -194,7 +208,9 @@ The current house style (Kancho Maya, Rajdhani Bold):
 node render.mjs "E:\01 Ablenton All Files\000001 New Lyrics Making Folder\Kancho Maya BPM 85\video\Kancho Maya.mp3" "E:\...\काँचो माया.remotion_start.lrc" --font-file "C:\Users\Admin\tools\nepali-legacy-fonts\fonts\rajdhani\Rajdhani-Bold.ttf" --size 104 --no-audio --length 299.37 --bpm 85 --mode mix --mix-block 4 --word-anim auto --letter-anim auto --letter-var 0.03 --size-mode word --size-var 0.4 --color palette --shadow "0 3px 16px rgba(0,0,0,0.75), 0 0 40px rgba(0,0,0,0.45)" --out "out\Kancho Maya.mp4"
 ```
 
-Every export ends with the font used, e.g. `font: Rajdhani-Bold  [Rajdhani-Bold.ttf]`.
+The render log ends with the font used, e.g.
+`font: Rajdhani-Bold  [Rajdhani-Bold.ttf]` (the output file name carries it
+too).
 
 ---
 
@@ -202,24 +218,26 @@ Every export ends with the font used, e.g. `font: Rajdhani-Bold  [Rajdhani-Bold.
 
 Priority order for making this noticeably better:
 
-1. **Karaoke fill** -- per-word progress fill via `background-clip: text`
-   gradient; past words dimmed, current word sweeping, upcoming dim.
-2. **Emphasis engine** -- pick the accent word from stress signals (length,
-   punctuation, line position, repeated hook, vocal loudness from the mp3)
-   instead of pure randomness.
-3. **Beat grid with offset** -- `--bpm` plus `--offset`; snap accents to
-   beats/downbeats.
-4. **Section-aware intensity** -- analyse the mp3 into verse/build/chorus/break
-   and vary density and colour by section.
-5. **Decrypt reveal** -- letters cycle through random graphemes and resolve
-   (paint-only, Devanagari-safe).
-6. **Masked line reveal** with matra padding.
+1. **Karaoke fill** -- done as `--word-anim fill` (a gradient clipped to the
+   glyphs); the remaining idea is dimming past words as well as upcoming ones.
+2. **Emphasis engine** -- done: the accent word is scored from length, line
+   position, punctuation and vocal loudness (`--loudness`); a repeated-hook
+   signal is still missing.
+3. **Beat grid with offset** -- `--bpm` and `--offset` already drive the motion
+   phases; next is snapping accents to beats/downbeats.
+4. **Section-aware intensity** -- partly: colour density already follows the
+   loudness envelope from `--loudness`; verse/chorus/break labels are not
+   analysed.
+5. **Decrypt reveal** -- done as `--letter-anim decrypt` (it is in the auto
+   pool too).
+6. **Masked line reveal** with matra padding -- `mask` exists as a line style;
+   matra padding is the open part.
 7. **Outline-to-fill, chrome sweep, chromatic split, slot-machine letters.**
 8. **Presets** -- named JSON looks (`clean-white`, `primary-pop`, `newsprint`).
 9. **Per-song config in LRC metadata** (`[bpm:]`, `[mood:]`, `[seed:]`).
 10. **Contact-sheet stills** at word onsets for fast review.
 11. **Metadata sidecar** next to every output (font, BPM, palette, flags).
-12. **Batch mode** over a setlist folder.
+12. **Batch mode** over a setlist folder -- done as `--batch <dir>`.
 13. **Multi-language LRC support.**
 
 ---

@@ -33,15 +33,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+// One source of truth: the style list comes from the renderer itself, so a new
+// style cannot be rejected by the CLI after it was added to the engine.
+import { STYLES } from "./src/animations.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GENERATED = path.join(HERE, "src", "lyrics.generated.js");
 const PUBLIC = path.join(HERE, "public");
-
-const STYLES = [
-  "fade", "rise", "pop", "slide-left", "slide-right",
-  "typewriter", "blur-in", "zoom-through", "glow",
-];
 
 // -- args ------------------------------------------------------------------
 const argv = process.argv.slice(2);
