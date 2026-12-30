@@ -90,4 +90,50 @@ export function easingFor(name) {
   return EASINGS[name] || EASINGS.out;
 }
 
+/**
+ * Step response of a damped spring, 0 -> 1.
+ *
+ * The Apple design-skills guidance this comes from: most motion should be
+ * critically damped (damping 1.0) and graceful; add bounce (damping < 1) only
+ * to motion that is inherently playful or carries momentum. Response is the
+ * rough settle time in seconds.
+ *
+ * Pure closed form, so it is a deterministic function of elapsed time -- no
+ * timers, no rAF, frame-exact in Remotion.
+ *
+ * @param {number} t        seconds since the motion started
+ * @param {number} [response] seconds to settle (default 0.4)
+ * @param {number} [damping]  1 = critically damped, <1 underdamped (bounce),
+ *                              >1 overdamped
+ * @returns {number} value, normally in [0, ~1.15] (overshoot only if damping < 1)
+ */
+export function springOut(t, response = 0.4, damping = 1) {
+  const x = Math.max(0, Number(t) || 0);
+  if (x === 0) return 0;
+  const resp = Math.max(0.05, Number(response) || 0.4);
+  const z = Math.max(0, Number(damping) || 1);
+  const w0 = (2 * Math.PI) / resp;
+
+  if (Math.abs(z - 1) < 1e-3) {
+    // Critically damped: 1 - (1 + w0 t) e^(-w0 t)
+    return 1 - (1 + w0 * x) * Math.exp(-w0 * x);
+  }
+  if (z < 1) {
+    // Underdamped: 1 - e^(-z w0 t) (cos(wd t) + z w0 / wd sin(wd t))
+    const wd = w0 * Math.sqrt(1 - z * z);
+    return (
+      1 -
+      Math.exp(-z * w0 * x) *
+        (Math.cos(wd * x) + ((z * w0) / wd) * Math.sin(wd * x))
+    );
+  }
+  // Overdamped: 1 + A e^(r1 t) + B e^(r2 t)
+  const root = w0 * Math.sqrt(z * z - 1);
+  const r1 = -z * w0 + root;
+  const r2 = -z * w0 - root;
+  const A = r2 / (r1 - r2);
+  const B = -r1 / (r1 - r2);
+  return 1 + A * Math.exp(r1 * x) + B * Math.exp(r2 * x);
+}
+
 export default easingFor;

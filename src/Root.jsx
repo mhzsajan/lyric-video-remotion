@@ -5,9 +5,12 @@ import { parseLrc } from "./parse-lrc.mjs";
 import { LyricOverlay } from "./LyricOverlay.jsx";
 import { WidthCalib } from "./WidthCalib.jsx";
 import { SAMPLE_W, SAMPLE_H } from "./width-model.mjs";
-import { LRC_TEXT, AUDIO_FILE, AUDIO_SECONDS } from "./lyrics.generated.js";
+import { LRC_TEXT, ENDS_TEXT, AUDIO_FILE, AUDIO_SECONDS } from "./lyrics.generated.js";
 
-const parsed = parseLrc(LRC_TEXT);
+// Both halves of the timing pair: LRC for starts, ENDS_TEXT for the tapped
+// ends. parseLrc matches them by centisecond start time and falls back to an
+// estimate when a cue has no timed end.
+const parsed = parseLrc(LRC_TEXT, ENDS_TEXT);
 const WIDTH = Number(process.env.LYRIC_WIDTH || 1920);
 const HEIGHT = Number(process.env.LYRIC_HEIGHT || 1080);
 
@@ -149,6 +152,9 @@ export const RemotionRoot = () => {
         // Entrance easing curve (src/easing.js). "out" is the original cubic
         // ease-out, so leaving it alone reproduces earlier renders exactly.
         ease: "out",
+        // Damped-spring settling for bounce/pop/jelly/squash (src/easing.js
+        // springOut). Off by default; the editorial look turns it on.
+        spring: false,
       }}
       />
     </>

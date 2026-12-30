@@ -60,7 +60,18 @@ npm install
 ## The fastest way to make one
 
 One command, on a single line (this runs in PowerShell, which does not accept
-the `^` (cmd) or `\` (bash) line continuations):
+the `^` (cmd) or `\` (bash) line continuations).
+
+The redesigned look is a named preset (`--look editorial`, alias
+`--look redesign`). It bundles the editorial typography, strong ease-out,
+spring settles, all six shuffled backgrounds and both title cards; any
+explicit flag still overrides it:
+
+```bash
+node render.mjs "song.mp3" "song.remotion_start.lrc" --font-file "C:/fonts/Yantramanav-Black.ttf" --bpm 85 --look editorial --out "out/song.mp4"
+```
+
+Without a look, the original house style is still one command too:
 
 ```bash
 node render.mjs "song.mp3" "song.remotion_start.lrc" --font-file "C:/fonts/Yantramanav-Black.ttf" --size 104 --mode mix --word-anim auto --letter-anim auto --color palette --bpm 85 --no-audio --length 299.37 --out "out/song.mp4"
@@ -182,6 +193,10 @@ cues (0-based indices).
   `--bg-color auto|#rrggbb`.
 - `--ease strong-out` - entrance easing (`out` is the default; also `out-expo`,
   `out-back`, `in-out-cubic`).
+- `--look editorial` - the redesign preset (alias `redesign`); `--look house`
+  is the original design-guide baseline. Explicit flags override the look.
+- `--spring` - damped-spring settling for bounce/pop/jelly/squash (on in the
+  editorial look).
 
 ### Other useful flags
 
@@ -196,7 +211,47 @@ cues (0-based indices).
 | `--title-card` / `--title-card-outro` | Show the song title (and band) from the `.lrc` at the start / repeat it at the end. |
 | `--format <mp4\|mov>` | `mp4` (default, black plate) or `mov` (ProRes 4444 with real alpha). |
 | `--style <name>` | Pin every line to one animation: fade, rise, pop, slide-left, slide-right, typewriter, blur-in, zoom-through, glow, bounce, swing, flip, drop, squash, spin, wave, float, mask, outline. |
+| `--look <name>` | Named preset bundle: `house` (original baseline) or `editorial` (redesign, alias `redesign`). |
+| `--spring` | Use damped-spring settling for bounce/pop/jelly/squash (on in `editorial`). |
 | `--batch <dir>` | Render every audio file in a folder that has a matching `.lrc` (same base name). |
+
+---
+
+## Redesign look (`--look editorial`)
+
+Built from the motion & anti-slop rules in the open design-skill repos
+(`emilkowalski/skills`, `pbakaus/impeccable`, `prathameshagrawal/design-anti-slop`,
+`LeoStehlik/no-slop-ui`, `agshinrajabov/no-slop-design`, `Nutlope/hallmark`,
+`flohoeller/affectui`) and applied to the renderer's primitives. It sets:
+
+| Option | Value | Why |
+|---|---|---|
+| `--size` | `124` | Reference line height is ~1.20-1.29x the old 104; 124 sits in the measured 125-134 band. |
+| `--size-var` | `0.32` | Strong size contrast (hierarchy) without oversized words forcing extra wraps. |
+| `--ease` | `strong-out` | `cubic-bezier(0.23, 1, 0.32, 1)` — the recommended strong ease-out for entrances instead of generic cubic. |
+| `--spring` | on | Bounce/pop/jelly/squash settle on a damped spring: critically damped by default, damping ~0.45-0.65 only for the playful moves. |
+| `--bg` | `auto` (block 8, intensity 0.14) | Seeded shuffled deck of all six backgrounds, masked to pure black at the corners. |
+| `--mode`, `--mix-block` | `mix`, `4` | Same placement planning as the house style. |
+| `--word-anim`, `--letter-anim` | `auto`, `auto` | Different move per word/letter, never the same twice in a row in a line. |
+| `--letter-var` | `0.03` | The measured shirorekha cap. |
+| `--color` | `palette` | Sparse red/blue word accents and ≤2-colour letter runs. |
+| `--title-card`, `--title-card-outro` | both on | Title card shows the grapheme stagger + light sweep, and repeats at the end. |
+
+Two motion fixes ship with this look and apply to ordinary renders too:
+
+- **One entrance per container** (from `emilkowalski/skills` `choreograph`): when
+  the words animate themselves (`--word-anim` not `off`), the line container
+  only cross-fades instead of also applying a line-level transform. Phrase
+  presentations and a pinned `--style` keep the full line animation.
+- **Outgoing centre lines no longer jump**: the previous line's exit now
+  composes with the centre placement's `translateY(-50%)` instead of replacing
+  it (which made the fading line drop by half its height).
+
+Also fixed in this release: the companion ends file (`song.remotion_end.lrc`)
+is now passed through `src/lyrics.generated.js` as `ENDS_TEXT` into
+`Root.jsx`'s `parseLrc(LRC_TEXT, ENDS_TEXT)`. Before, it was only used for the
+console report while the video fell back to estimated ends. `scripts/check_ends_wiring.mjs`
+pins the chain.
 
 ---
 

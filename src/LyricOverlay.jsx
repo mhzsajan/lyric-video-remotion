@@ -8,7 +8,7 @@ import { splitGraphemes, letterSizePct } from "./letters.js";
 import { TitleCard } from "./TitleCard.jsx";
 import { Background } from "./Background.jsx";
 import { buildBackgroundPlan, BG_STYLES, hexToRgb } from "./background.js";
-import { easingFor } from "./easing.js";
+import { easingFor, springOut } from "./easing.js";
 import { clampRoamAnchor } from "./roam.js";
 import { AUDIO_FILE, LEGACY_FONT_FILE, LEGACY_FONT_FAMILY, FONT_FILE, FONT_FAMILY_NAME, ENERGY } from "./lyrics.generated.js";
 
@@ -222,7 +222,7 @@ const UNDERLINE_PATHS = [
  * @param {object} st     line-level style, reused so the word matches the line
  * @param {number} [salt] word index, so shake/slide vary per word
  */
-export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeFn = easeOut) {
+export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeFn = easeOut, springOn = false) {
   if (mode === "off" || !st) return { opacity: 1, transform: "" };
 
   // st carries the line's shadow/filter, which each word should keep; only the
@@ -256,6 +256,14 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
 
   if (mode === "pulse") {
     // A small scale pop as the word lands, nothing after.
+    if (springOn) {
+      const sE = springOut(Math.max(0, t - start), 0.34, 0.65);
+      return {
+        ...st,
+        opacity: clamp01(local * 4),
+        transform: `scale(${(0.9 + 0.1 * sE).toFixed(4)})`,
+      };
+    }
     const pE = easeFn(clamp01((t - start) / 0.2));
     return {
       ...st,
@@ -300,6 +308,15 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
 
   if (mode === "bounce") {
     // Spring drop: overshoots its own size, then settles.
+    if (springOn) {
+      // Underdamped spring (damping 0.62): a real overshoot-and-settle.
+      const sE = springOut(Math.max(0, t - start), 0.42, 0.62);
+      return {
+        ...st,
+        opacity: clamp01(local * 4),
+        transform: `translateY(${((1 - sE) * 24).toFixed(2)}px) scale(${(1 + Math.max(0, sE - 1) * 0.5).toFixed(4)})`,
+      };
+    }
     const k = 1 - inE;
     const over = Math.sin(local * Math.PI) * 0.18 * (1 - local);
     return {
@@ -336,6 +353,15 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
 
   if (mode === "jelly") {
     // Squash and stretch, alternating, damping out.
+    if (springOn) {
+      // Underdamped spring around 1: the oscillation IS the jelly.
+      const osc = springOut(Math.max(0, t - start), 0.46, 0.45) - 1;
+      return {
+        ...st,
+        opacity: clamp01(local * 4),
+        transform: `scale(${(1 + osc * 0.4).toFixed(3)}, ${(1 - osc * 0.4).toFixed(3)})`,
+      };
+    }
     const k = 1 - local;
     const osc = Math.sin(local * Math.PI * 3) * k;
     return {
@@ -398,7 +424,9 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
     };
   }
   if (mode === "squash") {
-    const k = 1 - inE;
+    const k = springOn
+      ? 1 - springOut(Math.max(0, t - start), 0.4, 0.55)
+      : 1 - inE;
     return {
       ...st,
       opacity: clamp01(local * 3),
@@ -530,7 +558,9 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
     };
   }
   if (mode === "rubber") {
-    const k = 1 - inE;
+    const k = springOn
+      ? 1 - springOut(Math.max(0, t - start), 0.42, 0.5)
+      : 1 - inE;
     return {
       ...st,
       opacity: clamp01(local * 3),
@@ -558,7 +588,7 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
  */
 function animatedWords(text, opts) {
   const { seed, index, anim, sizeMode, sizeVar, t, cueTime, cueEnd,
-          letterAnim, letterSizeVar, colorMode, bpm, beatOffset, easeFn } = opts;
+          letterAnim, letterSizeVar, colorMode, bpm, beatOffset, easeFn, springOn } = opts;
   const words = wordTimings({ text, time: cueTime, end: cueEnd });
   if (words.length === 0) return text;
 
@@ -629,7 +659,8 @@ function animatedWords(text, opts) {
       wm === "off" ? null : cueStyle(wordStyleFor(seed, index, i), 1, 0, 0),
       i,
       beatHz,
-      easeFn
+      easeFn,
+      springOn
     );
     // Sparse idle motion: most words hold perfectly still, but ~30% get a
     // small, varied drift (bob / sway / tilt / breathe) so the line feels alive
@@ -748,7 +779,7 @@ function animatedWords(text, opts) {
                 : letterAnim,
             t, wordStart, wordEnd: w.end,
             colorMode: colorKind === "letter" ? colorMode : null,
-            cueIndex: index, wordIdx: i, bpm, easeFn,
+            cueIndex: index, wordIdx: i, bpm, easeFn, springOn,
           })}
         </span>
       </React.Fragment>
@@ -798,14 +829,16 @@ const AUTO_LETTER_ANIMS = [
 ];
 
 /** Visual state of one letter at time t, relative to its word's arrival. */
-export function letterState(mode, elapsed, letterIndex, beatHz = 1.5, easeFn = easeOut) {
+export function letterState(mode, elapsed, letterIndex, beatHz = 1.5, easeFn = easeOut, springOn = false) {
   if (mode === "off") return {};
 
   // Each letter trails the one before it slightly, so a word reads as
   // "unrolling" rather than every letter popping at once.
   const delay = letterIndex * 0.035;
   const p = clamp01((elapsed - delay) / 0.20);
-  const inE = easeFn(p);
+  const inE = springOn && (mode === "bounce" || mode === "pop")
+    ? springOut(Math.max(0, elapsed - delay), 0.3, 0.62)
+    : easeFn(p);
 
   if (mode === "fade") return { opacity: inE };
   if (mode === "rise") {
@@ -883,7 +916,7 @@ export function letterState(mode, elapsed, letterIndex, beatHz = 1.5, easeFn = e
  */
 function letterNodes(text, opts) {
   const { seed, wordIndex, letterIndexBase, letterSizeVar, letterAnim, t,
-          wordStart, colorMode, cueIndex, wordIdx, bpm, easeFn } = opts;
+          wordStart, colorMode, cueIndex, wordIdx, bpm, easeFn, springOn } = opts;
   const sizeOn = Number(letterSizeVar) > 0;
   const animOn = letterAnim && letterAnim !== "off";
   const colorOn = !!colorMode;
@@ -954,7 +987,7 @@ function letterNodes(text, opts) {
           style.opacity = 0.9;
         }
       } else {
-        Object.assign(style, letterState(letterAnim, elapsed, i, beatHz, easeFn));
+        Object.assign(style, letterState(letterAnim, elapsed, i, beatHz, easeFn, springOn));
       }
     }
     if (colorOn) {
@@ -978,10 +1011,12 @@ function letterNodes(text, opts) {
  * Compute the visual state of one cue at time t.
  * Exported so the still/contact-sheet renderer can reuse it without React.
  */
-export function cueStyle(style, p, q, j, baseColor = "#ffffff", easeFn = easeOut) {
+export function cueStyle(style, p, q, j, baseColor = "#ffffff", easeFn = easeOut, springOn = false) {
   // p = 0..1 through the entrance, q = 0..1 through the exit, j = 0..1 jitter.
   // EXIT=0 means a hard cut at the cue end (respect the timed end exactly).
-  const inE = easeFn(p);
+  const inE = springOn && (style === "bounce" || style === "pop" || style === "squash")
+    ? springOut(clamp01(p) * 0.6, 0.45, style === "bounce" ? 0.62 : 0.9)
+    : easeFn(p);
   const outE = EXIT > 0 ? easeIn(q) : (q > 0 ? 1 : 0);
   const opacity = Math.min(inE, outE);
   const s = { opacity, transform: "", filter: "", clipPath: undefined };
@@ -1085,12 +1120,13 @@ export function cueStyle(style, p, q, j, baseColor = "#ffffff", easeFn = easeOut
   return s;
 }
 
-export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm, beatOffset, bg, bgBlock, bgIntensity, bgColor, ease }) => {
+export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm, beatOffset, bg, bgBlock, bgIntensity, bgColor, ease, spring }) => {
   const frame = useCurrentFrame();
   const { fps, width: W_FRAME, height: H_FRAME } = useVideoConfig();
   const t = frame / fps;
   const master = seed || "song";
   const easeFn = easingFor(ease);
+  const springOn = !!spring;
   const anim = WORD_ANIMS.includes(wordAnim) ? wordAnim : "off";
   const lAnim = LETTER_ANIMS.includes(letterAnim) ? letterAnim : "off";
 
@@ -1428,7 +1464,7 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
   const content = spans
     ? animatedWords(cueObj.text, {
         seed: master, index: cueObj.index, anim, sizeMode, sizeVar, t,
-        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode, bpm, beatOffset, easeFn,
+        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode, bpm, beatOffset, easeFn, springOn,
       })
     : sizeMode === "word"
       ? wordSpans(cueObj.text, master, cueObj.index, Number(sizeVar) || 0, colorMode)
@@ -1465,7 +1501,16 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
   // ends, so its exit is held instead of cut at its own end.
   const csSince = opts.hold ? t - cueObj.time : since;
   const csUntil = opts.hold ? 1e9 : until;
-  const cs = cueStyle(pickedFor(cueObj.index), csSince / ENTER, csUntil / EXIT, jitterFor(master, cueObj.index), resolvedColor, easeFn);
+  // One entrance per container (emilkowalski/skills choreograph rule 1): when
+  // the WORDS animate themselves (word unit, or colour mode with word animation
+  // on), the line container only cross-fades -- it must not also play a
+  // line-level transform, or the line moves while its words move, and the
+  // audience waits through two entrances. Phrase units and pinned --style keep
+  // the full line animation. Outgoing lines keep their own picked style so the
+  // previous layout still resolves the way it entered.
+  const wordsLead = spans && anim !== "off" && !isPrev && !style;
+  const lineStyle = wordsLead ? "fade" : pickedFor(cueObj.index);
+  const cs = cueStyle(lineStyle, csSince / ENTER, csUntil / EXIT, jitterFor(master, cueObj.index), resolvedColor, easeFn, springOn);
   // Occasional TRUE vertical accent: a short line reads sideways for a beat of
   // visual variety. Only centred, short lines qualify: the rotated block grows
   // to the line's width vertically, so a long line or a low band would overflow
@@ -1502,14 +1547,15 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
         };
 
   // The outgoing line's own exit, which differs by placement: banded layouts
-  // drift, roam dissolves in place (that is the reference video's measured
+  // hold, roam dissolves in place (that is the reference video's measured
   // behaviour) and centre drifts up by a fixed amount.
-  const exit = isPrev
-    ? g.kind === "roam"
-      ? {}
-      : g.kind === "centre"
-        ? { transform: `translateY(${-life * 30}px)` }
-        : {}
+  //
+  // The centre box carries `transform: translateY(-50%)` for centring, so the
+  // exit must COMPOSE with it. The old code wrote a bare translateY(-life*30px),
+  // which replaced the centring and made an outgoing centre line jump down by
+  // half its height the moment it became the previous line.
+  const exit = isPrev && g.kind === "centre"
+    ? { transform: `translateY(calc(-50% - ${(life * 30).toFixed(2)}px))` }
     : {};
 
   return (

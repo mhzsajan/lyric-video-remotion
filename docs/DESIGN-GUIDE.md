@@ -150,6 +150,16 @@ the artist's hard end cut instead of the reference's fade-out.
 - **No perpetual rotation everywhere.** `wobble` exists once in the auto pool;
   `spin/tilt/flip` are fine, but rotation on every word is not.
 - Exits: hard cut at the timed end (artist requirement).
+- **One entrance per container** (emilkowalski/skills `choreograph` rule 1):
+  when the words animate themselves (`--word-anim` not `off`), the line wrapper
+  only cross-fades -- it does not also play a line-level transform. Phrase
+  presentations and a pinned `--style` keep the full line animation.
+- **Strong ease-out + spring settle** (emilkowalski/skills, pbakaus/impeccable):
+  `--ease strong-out` is `cubic-bezier(0.23, 1, 0.32, 1)`; `--spring` uses a
+  damped spring (`src/easing.js` `springOut`) for bounce/pop/jelly/squash --
+  critically damped by default, damped 0.45-0.65 only for the playful moves.
+  Outgoing centre lines compose their exit with the centring transform instead
+  of replacing it (no jump when a line becomes the previous line).
 
 ---
 
@@ -267,7 +277,13 @@ a hand-drawn SVG stroke that draws on with the word (`src/LyricOverlay.jsx`).
 
 ## 10. Reproducible baseline command
 
-The current house style (Kancho Maya, Rajdhani Bold):
+The redesigned look is one preset (`src/looks.js`); see section 12:
+
+```
+node render.mjs "<audio>" "<song>.remotion_start.lrc" --font-file "<font>.ttf" --bpm 85 --look editorial --out "out\<Song>.mp4"
+```
+
+The original house style (Kancho Maya, Rajdhani Bold):
 
 ```
 node render.mjs "E:\01 Ablenton All Files\000001 New Lyrics Making Folder\Kancho Maya BPM 85\video\Kancho Maya.mp3" "E:\...\काँचो माया.remotion_start.lrc" --font-file "C:\Users\Admin\tools\nepali-legacy-fonts\fonts\rajdhani\Rajdhani-Bold.ttf" --size 104 --no-audio --length 299.37 --bpm 85 --mode mix --mix-block 4 --word-anim auto --letter-anim auto --letter-var 0.03 --size-mode word --size-var 0.4 --color palette --shadow "0 3px 16px rgba(0,0,0,0.75), 0 0 40px rgba(0,0,0,0.45)" --out "out\Kancho Maya.mp4"
@@ -308,7 +324,46 @@ Priority order for making this noticeably better:
 
 ---
 
-## 12. Stage checklist before delivering
+## 12. The editorial redesign (`--look editorial`, alias `--look redesign`)
+
+The redesign is the anti-slop / motion-polish guidance from the open design
+skills applied to the renderer's primitives. It is a bundle of defaults in
+`src/looks.js`; an explicit CLI flag always wins.
+
+| Option | Value | Source rule / reason |
+|---|---|---|
+| `--size` | `124` | Measured reference line height is ~1.20-1.29x the old 104; 124 sits in the 125-134 band. |
+| `--size-var` | `0.32` | Strong size hierarchy without oversized words forcing extra wraps. |
+| `--ease` | `strong-out` | Entrances use `cubic-bezier(0.23, 1, 0.32, 1)`, not generic cubic or `ease-in`. |
+| `--spring` | on | Damped-spring settles; critically damped by default, bounce only on playful moves (Apple design: damping 1.0 default, 0.8 for momentum). |
+| `--bg` | `auto`, block 8, intensity 0.14 | Seeded shuffled deck of the six backgrounds; all masked to pure black at the corners. |
+| `--mode`, `--mix-block` | `mix`, `4` | Same presentation planning as the house style. |
+| `--word-anim`, `--letter-anim` | `auto`, `auto` | Varied per word/letter, never the same twice in a row in a line. |
+| `--letter-var` | `0.03` | Measured shirorekha cap. |
+| `--color` | `palette` | White first; one accent word per some lines; red > blue; no green. |
+| `--title-card`, `--title-card-outro` | both | Grapheme stagger + travelling light highlight, repeated at the end. |
+| `--shadow` | `0 4px 22px rgba(0,0,0,0.78), 0 0 54px rgba(0,0,0,0.42)` | Deeper, softer halo for the larger type. |
+
+What the source rules say that we deliberately do NOT apply:
+
+- **"Exits faster than entrances" / exit fades** -- overridden by the artist's
+  non-negotiable: hard cut at the timed end (`EXIT = 0`).
+- **Interactive/hover/gesture motion** -- there is no pointer in a video.
+- **Backgrounds as random gradient blobs** -- the `aurora` style is the one
+  that resembles that pattern, so it stays low-alpha, is tied to the song's
+  loudness envelope when `--loudness` is on, and `grid`/`waves`/`beams` are the
+  structural styles; the deck deals all six by explicit request ("all
+  randomized").
+- **Scale from 0** -- already avoided; the smallest entrance scale is 0.68-0.9.
+
+Also fixed with this redesign: the ends file (`song.remotion_end.lrc`) now
+reaches the composition as `ENDS_TEXT` (Render writes it, Root passes
+`parseLrc(LRC_TEXT, ENDS_TEXT)`), so timed ends and the outro card actually
+affect the rendered video. `scripts/check_ends_wiring.mjs` pins the chain.
+
+---
+
+## 13. Stage checklist before delivering
 
 - Pure black background, no gray matte or gradient (Add/Screen keys on black).
   When `--bg` is on, the animated layer must fade to pure black at the corners
@@ -323,7 +378,7 @@ Priority order for making this noticeably better:
 
 ---
 
-## 13. For the next AI agent
+## 14. For the next AI agent
 
 1. Read this file and `AGENTS.md` first.
 2. Keep the LRC pair as timing truth and the hard end cut.

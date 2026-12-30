@@ -163,9 +163,11 @@ floor because `src/letters.js` uses `Intl.Segmenter`.
 
 ```
 render.mjs            CLI. Parses args, prints the cue report, writes
-                      src/lyrics.generated.js (LRC text + AUDIO_FILE) and
-                      copies the audio into public/, then shells out to
-                      the Remotion CLI with codec/props flags.
+                      src/lyrics.generated.js (LRC text + ENDS_TEXT + AUDIO_FILE
+                      + font/energy) and copies the audio into public/, then
+                      shells out to the Remotion CLI with codec/props flags.
+                      --look <name> resolves a preset from src/looks.js; pick()
+                      gives explicit CLI flags precedence over the look.
 src/Root.jsx          <Composition id="LyricOverlay">. Duration = audio
                       length (probed) vs last cue, whichever is longer.
                       Style knobs travel as PROPS, not env vars (see gotchas).
@@ -194,6 +196,8 @@ src/roam.js           clamps a roam anchor's Y against the predicted wrapped
                       block height (per-word sizeFor + width model + available
                       width min(56vw, (100-x)vw)); shrinks the font only if the
                       block cannot fit the 4%-70% stage-safe band.
+src/looks.js          Named preset bundles (house, editorial alias redesign).
+                      Explicit CLI flags always override a look.
 ```
 
 **Docs**
@@ -216,6 +220,8 @@ src/roam.js           clamps a roam anchor's Y against the predicted wrapped
 | `scripts/check_background.mjs` | background plan/deck, determinism, alpha bounds, beat pulse, corner mask |
 | `scripts/check_easing.mjs` | easing endpoints/ranges and that `out` equals the old cubic ease-out |
 | `scripts/check_roam.mjs` | roam anchor Y clamp keeps wrapped blocks inside the 4%-70% band; x-dependent width; shrink fallback |
+| `scripts/check_look.mjs` | --look presets are valid/complete; springOut is bounded, deterministic and critically damped by default |
+| `scripts/check_ends_wiring.mjs` | ENDS_TEXT is written by render.mjs and passed by Root.jsx to parseLrc; timed ends beat estimates |
 | `scripts/layout_encoder.py` | per-layout encoder, verified against `npttf2utf` |
 
 `src/lyrics.generated.js`, `public/`, `out/` are all gitignored — they are
@@ -371,9 +377,31 @@ why **size is per-word** and animation can safely be per-letter.
 --bg-intensity <n>   # 0..0.5 (default 0.15)
 --bg-color auto|#rrggbb
 --ease out|strong-out|out-expo|out-back|in-out-cubic  # default out (unchanged)
+--spring              # damped-spring settle for bounce/pop/jelly/squash
+--look house|editorial   # preset bundles; "redesign" aliases editorial
 node scripts/check_background.mjs
 node scripts/check_easing.mjs
+node scripts/check_look.mjs
+node scripts/check_roam.mjs
+node scripts/check_ends_wiring.mjs
 ```
+
+- **Looks (`src/looks.js`):** `house` = the original design-guide baseline;
+  `editorial` (alias `redesign`) = the redesign from the design-skill rules:
+  `--size 124 --size-var 0.32 --ease strong-out --spring --bg auto --bg-block 8
+  --bg-intensity 0.14 --color palette --word-anim auto --letter-anim auto
+  --letter-var 0.03 --mode mix --mix-block 4 --title-card --title-card-outro`.
+  Explicit CLI flags override the look (verified with `--look editorial --size 90`).
+- **One entrance per container:** when `spans && anim !== "off"` the line
+  container uses style `fade` only, so the words are the entrance. Phrase units
+  and a pinned `--style` keep the full line animation.
+- **Spring (`springOut`, src/easing.js):** closed-form damped spring, frame-
+  deterministic. Off by default so existing renders keep the old curves.
+- **Outgoing centre line exit** composes with `translateY(-50%)` (old code
+  replaced it and the line dropped by half its height while fading).
+- **Ends wiring:** `render.mjs` now writes `ENDS_TEXT` into `lyrics.generated.js`
+  and `Root.jsx` calls `parseLrc(LRC_TEXT, ENDS_TEXT)`. Before, the `.remotion_end.lrc`
+  only affected the report while the video used estimated ends.
 
 - **`--bg auto` is the "all randomized" look:** a seeded shuffled deck of all
   six styles, one style per block of `--bg-block` cues; every style appears
