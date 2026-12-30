@@ -35,7 +35,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 // One source of truth: the style list comes from the renderer itself, so a new
 // style cannot be rejected by the CLI after it was added to the engine.
-import { STYLES } from "./src/animations.js";
+import { ALL_STYLES } from "./src/animations.js";
 import { EASE_NAMES } from "./src/easing.js";
 import { resolveLook, lookName, LOOK_NAMES } from "./src/looks.js";
 import {
@@ -860,8 +860,8 @@ async function run(audioPath, lrcPath) {
   // it looked plausible, which is the whole problem with a font check.
 
   const style = pick("--style", "style", null);
-  if (style && !STYLES.includes(style)) {
-    console.error('  Unknown style "' + style + '". Choose from: ' + STYLES.join(", "));
+  if (style && !ALL_STYLES.includes(style)) {
+    console.error('  Unknown style "' + style + '". Choose from: ' + ALL_STYLES.join(", "));
     process.exitCode = 1;
     return;
   }
@@ -1079,6 +1079,11 @@ async function run(audioPath, lrcPath) {
   // Off by default so existing renders stay identical; the editorial look
   // turns it on.
   props.spring = flagOn("--spring", "spring", false);
+  // UI-motion redesign behaviours (extended auto pools, one entrance per
+  // container, hand-drawn underline, animated title card, outline in the auto
+  // style pool). Off by default so the previous pipeline renders as before;
+  // --look editorial turns it on. See docs/UI-MOTION.md.
+  props.uiMotion = flagOn("--ui-motion", "uiMotion", false);
   // Dim opacity for not-yet-sung words (0 = hidden, the old behaviour).
   const upcomingDimRaw = Number(pick("--upcoming-dim", "upcomingDim", 0));
   props.upcomingDim = Number.isFinite(upcomingDimRaw)
@@ -1337,6 +1342,10 @@ if (BATCH) {
         "                     explicit flag still overrides the look.",
       "    --spring          use damped-spring settling for bounce/pop/jelly/",
         "                     squash (on in the editorial look).",
+      "    --ui-motion      enable the UI-library-inspired redesign behaviours",
+        "                     (extended auto pools, one entrance per container,",
+        "                     hand-drawn underline, animated title card; on in",
+        "                     the editorial look). See docs/UI-MOTION.md.",
       "    --font <family>  font family to render with",
       "    --font-file <f> use a local .ttf AS IS -- no key layout, no\n" +
         "                     conversion, so no risk of wrong letters. The family\n" +
@@ -1365,7 +1374,7 @@ if (BATCH) {
       "    --check          preflight only: verify timings, then exit",
       "    --title-card     show the song title + band at the start",
       "    --title-card-outro  also repeat the title at the end",
-      "    --style <name>   pin one animation: " + STYLES.join(", "),
+      "    --style <name>   pin one animation: " + ALL_STYLES.join(", "),
       "    --position <pos> top | center | bottom",
       "    --size <px>      font size (default 104)",
       "    --size-mode <m>  word (vary each word) | phrase | off   (default word)",

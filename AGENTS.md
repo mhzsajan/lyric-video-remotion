@@ -207,6 +207,7 @@ src/looks.js          Named preset bundles (house, editorial alias redesign).
 | `docs/PLAYBOOK.md` | why Remotion, what actually made rendering fast (and what did not), animation guidance, Remotion-only traps |
 | `docs/REFERENCE.md` | everything measured off the target video, and the gaps vs ours |
 | `docs/FONTS.md` | the 15 legacy `01 Fonts` vs 9 Unicode fonts that need no transcoding |
+| `docs/UI-MOTION.md` | the UI-library-inspired motion kit + editorial redesign: source links, rules extracted, flags, gating, files, verification, open work |
 
 **Scripts** — all rerunnable; prefer these over re-deriving anything by hand
 
@@ -372,6 +373,11 @@ why **size is per-word** and animation can safely be per-letter.
 
 ## Animated background, easing and extra paints
 
+> Full reference (source links, rule→implementation map, gating, files,
+> verification, open work): **`docs/UI-MOTION.md`**. The new behaviours are
+> opt-in via `--ui-motion` / `--look editorial`; the previous pipeline renders
+> as before without them (see the short universal-fixes list in that doc).
+
 ```bash
 --bg none|auto|grid|dots|stars|aurora|beams|waves   # default none
 --bg-block <n>       # cues per style in auto (default 8, min 1)
@@ -379,23 +385,32 @@ why **size is per-word** and animation can safely be per-letter.
 --bg-color auto|#rrggbb
 --ease out|strong-out|out-expo|out-back|in-out-cubic  # default out (unchanged)
 --spring              # damped-spring settle for bounce/pop/jelly/squash
+--upcoming-dim <n>   # 0..0.5 opacity of not-yet-sung words (default 0)
+--ui-motion           # enable the redesign behaviours (auto pools, one entrance,
+                       # hand-drawn underline, animated title card, outline in auto)
 --look house|editorial   # preset bundles; "redesign" aliases editorial
 node scripts/check_background.mjs
 node scripts/check_easing.mjs
 node scripts/check_look.mjs
 node scripts/check_roam.mjs
+node scripts/check_ui_motion.mjs
 node scripts/check_ends_wiring.mjs
 ```
 
-- **Looks (`src/looks.js`):** `house` = the original design-guide baseline;
-  `editorial` (alias `redesign`) = the redesign from the design-skill rules:
+- **Looks (`src/looks.js`):** `house` = the original design-guide baseline
+  (`uiMotion: false`); `editorial` (alias `redesign`) = the redesign:
   `--size 124 --size-var 0.32 --ease strong-out --spring --bg auto --bg-block 8
   --bg-intensity 0.14 --color palette --word-anim auto --letter-anim auto
-  --letter-var 0.03 --mode mix --mix-block 4 --title-card --title-card-outro`.
-  Explicit CLI flags override the look (verified with `--look editorial --size 90`).
-- **One entrance per container:** when `spans && anim !== "off"` the line
-  container uses style `fade` only, so the words are the entrance. Phrase units
-  and a pinned `--style` keep the full line animation.
+  --letter-var 0.03 --mode mix --mix-block 4 --title-card --title-card-outro
+  --upcoming-dim 0.14 --ui-motion`. Explicit CLI flags override the look
+  (verified with `--look editorial --size 90`).
+- **One entrance per container** (only with `--ui-motion`): when
+  `spans && anim !== "off"` the line container uses style `fade` only, so the
+  words are the entrance. Phrase units and a pinned `--style` keep the full line
+  animation.
+- **Extended auto pools** (only with `--ui-motion`): `shiny`, `blur-up`,
+  `echo`, `depth`, `gradient`, `fuzzy` words; `splitflap`, `fold` letters;
+  `outline` in the auto line-style pool. Explicit flags work without the gate.
 - **Spring (`springOut`, src/easing.js):** closed-form damped spring, frame-
   deterministic. Off by default so existing renders keep the old curves.
 - **Outgoing centre line exit** composes with `translateY(-50%)` (old code

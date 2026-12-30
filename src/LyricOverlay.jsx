@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, Audio, staticFile, useCurrentFrame, useVideoConfig, delayRender, continueRender } from "remotion";
-import { styleFor, jitterFor, positionFor, sizeFor, PALETTE } from "./animations.js";
+import { styleFor, jitterFor, positionFor, sizeFor, PALETTE, STYLES, ALL_STYLES } from "./animations.js";
 import { buildMixPlan } from "./mix.js";
 import { widthEm } from "./width-model.mjs";
 import { wordTimings } from "./word-timing.js";
@@ -194,9 +194,13 @@ const AUTO_WORD_ANIMS = [
   "karaoke", "drop", "drop", "in-top", "in-top", "slide-down", "slide-down",
   "slide-up", "in-bottom", "spin", "squash", "zoom", "blur", "tilt",
   "stamp", "typewriter", "flip-y", "glitch", "wobble", "in-left", "in-right",
-  "swirl", "rubber", "flicker", "fill", "fill", "shiny", "blur-up",
-  "echo", "depth", "gradient", "fuzzy",
+  "swirl", "rubber", "flicker", "fill", "fill",
 ];
+
+// Extra auto-pool entries from the UI-motion redesign (React Bits / Magic UI
+// text animations). Only dealt into `auto` when --ui-motion / --look editorial
+// is on, so the original auto sequence is unchanged without it.
+const AUTO_WORD_ANIMS_UI = ["shiny", "blur-up", "echo", "depth", "gradient", "fuzzy"];
 
 // Whole-word accents are red/blue only (green/orange were too much on a full
 // word), with red twice as likely as blue.
@@ -655,9 +659,13 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
 function animatedWords(text, opts) {
   const { seed, index, anim, sizeMode, sizeVar, t, cueTime, cueEnd,
           letterAnim, letterSizeVar, colorMode, bpm, beatOffset, easeFn, springOn,
-          upcomingDim } = opts;
+          upcomingDim, uiMotion } = opts;
   const words = wordTimings({ text, time: cueTime, end: cueEnd });
   if (words.length === 0) return text;
+  // --ui-motion / --look editorial adds the UI-library-inspired moves to the
+  // auto pools; without it `auto` deals exactly the original pools.
+  const wordPool = uiMotion ? AUTO_WORD_ANIMS.concat(AUTO_WORD_ANIMS_UI) : AUTO_WORD_ANIMS;
+  const letterPool = uiMotion ? AUTO_LETTER_ANIMS.concat(AUTO_LETTER_ANIMS_UI) : AUTO_LETTER_ANIMS;
 
   const amount = Number(sizeVar) || 0;
   // Musical phase: when a BPM is known every oscillation runs on beats, so the
@@ -705,13 +713,13 @@ function animatedWords(text, opts) {
     // move twice in a row -- repetition is what made it feel mechanical.
     let wm =
       anim === "auto"
-        ? AUTO_WORD_ANIMS[
-            Math.floor(pseudo(i * 31 + index * 7) * AUTO_WORD_ANIMS.length) %
-              AUTO_WORD_ANIMS.length
+        ? wordPool[
+            Math.floor(pseudo(i * 31 + index * 7) * wordPool.length) %
+              wordPool.length
           ]
         : anim;
     if (anim === "auto" && wm === prevWm) {
-      wm = AUTO_WORD_ANIMS[(AUTO_WORD_ANIMS.indexOf(wm) + 1) % AUTO_WORD_ANIMS.length];
+      wm = wordPool[(wordPool.indexOf(wm) + 1) % wordPool.length];
     }
     prevWm = wm;
     // Sometimes a word shows up a little before its sung moment, so the line
@@ -822,30 +830,45 @@ function animatedWords(text, opts) {
           }}
         >
           {hasUnderline ? (
-            <svg
-              viewBox="0 0 100 10"
-              preserveAspectRatio="none"
-              style={{
-                position: "absolute",
-                left: 0,
-                bottom: "-0.22em",
-                width: "100%",
-                height: "0.16em",
-                overflow: "visible",
-                opacity: 0.55,
-              }}
-            >
-              <path
-                d={underlinePath}
-                fill="none"
-                stroke={underlineColor}
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                pathLength="100"
-                strokeDasharray="100"
-                strokeDashoffset={(100 - wordIn * 100).toFixed(1)}
+            uiMotion ? (
+              <svg
+                viewBox="0 0 100 10"
+                preserveAspectRatio="none"
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  bottom: "-0.22em",
+                  width: "100%",
+                  height: "0.16em",
+                  overflow: "visible",
+                  opacity: 0.55,
+                }}
+              >
+                <path
+                  d={underlinePath}
+                  fill="none"
+                  stroke={underlineColor}
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  pathLength="100"
+                  strokeDasharray="100"
+                  strokeDashoffset={(100 - wordIn * 100).toFixed(1)}
+                />
+              </svg>
+            ) : (
+              <span
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  bottom: "-0.16em",
+                  height: "2px",
+                  width: (wordIn * 100).toFixed(1) + "%",
+                  background: underlineColor,
+                  opacity: 0.4,
+                  borderRadius: "2px",
+                }}
               />
-            </svg>
+            )
           ) : null}
           {wm === "fill" || wm === "shiny" || wm === "gradient" ? w.text : letterNodes(w.text, {
             seed, wordIndex: index, letterIndexBase: i,
@@ -859,9 +882,9 @@ function animatedWords(text, opts) {
             // way instead of the whole song sharing one letter move.
             letterAnim:
               letterAnim === "auto"
-                ? AUTO_LETTER_ANIMS[
-                    Math.floor(pseudo(i * 19 + index * 11 + 3) * AUTO_LETTER_ANIMS.length) %
-                      AUTO_LETTER_ANIMS.length
+                ? letterPool[
+                    Math.floor(pseudo(i * 19 + index * 11 + 3) * letterPool.length) %
+                      letterPool.length
                   ]
                 : letterAnim,
             t, wordStart, wordEnd: w.end,
@@ -912,8 +935,12 @@ const DECRYPT_POOL = [
 // / from above) are weighted up for top-down variety.
 const AUTO_LETTER_ANIMS = [
   "fade", "rise", "rise", "drop", "drop", "pop", "wipe", "wave", "bounce",
-  "flip", "blur", "jumble", "flicker", "decrypt", "splitflap", "fold",
+  "flip", "blur", "jumble", "flicker", "decrypt",
 ];
+
+// Extra auto-pool letter moves from the UI-motion redesign. Only used when
+// --ui-motion / --look editorial is on.
+const AUTO_LETTER_ANIMS_UI = ["splitflap", "fold"];
 
 /** Visual state of one letter at time t, relative to its word's arrival. */
 export function letterState(mode, elapsed, letterIndex, beatHz = 1.5, easeFn = easeOut, springOn = false) {
@@ -1230,13 +1257,18 @@ export function cueStyle(style, p, q, j, baseColor = "#ffffff", easeFn = easeOut
   return s;
 }
 
-export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm, beatOffset, bg, bgBlock, bgIntensity, bgColor, ease, spring, upcomingDim }) => {
+export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm, beatOffset, bg, bgBlock, bgIntensity, bgColor, ease, spring, upcomingDim, uiMotion }) => {
   const frame = useCurrentFrame();
   const { fps, width: W_FRAME, height: H_FRAME } = useVideoConfig();
   const t = frame / fps;
   const master = seed || "song";
   const easeFn = easingFor(ease);
   const springOn = !!spring;
+  // The UI-motion redesign behaviours (extended auto pools, one entrance per
+  // container, hand-drawn underline, animated title card, outline in the auto
+  // style pool) are opt-in via --ui-motion or --look editorial. Without it the
+  // previous pipeline renders as before.
+  const uiMotionOn = !!uiMotion;
   // Clamped here too (render.mjs already clamps it) so a direct props/still
   // render cannot push upcoming words above half opacity and compete with the
   // current word.
@@ -1401,6 +1433,7 @@ const opener = titleCard || titleCardOutro ? (
     color={color}
     anyway={!!titleCard && titleCard !== "no"}
     outro={!!titleCardOutro}
+    motion={uiMotionOn}
   />
 ) : null;
 
@@ -1579,7 +1612,7 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
     ? animatedWords(cueObj.text, {
         seed: master, index: cueObj.index, anim, sizeMode, sizeVar, t,
         cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode, bpm, beatOffset, easeFn, springOn,
-        upcomingDim: upcomingDimSafe,
+        upcomingDim: upcomingDimSafe, uiMotion: uiMotionOn,
       })
     : sizeMode === "word"
       ? wordSpans(cueObj.text, master, cueObj.index, Number(sizeVar) || 0, colorMode)
@@ -1623,7 +1656,7 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
   // audience waits through two entrances. Phrase units and pinned --style keep
   // the full line animation. Outgoing lines keep their own picked style so the
   // previous layout still resolves the way it entered.
-  const wordsLead = spans && anim !== "off" && !isPrev && !style;
+  const wordsLead = uiMotionOn && spans && anim !== "off" && !isPrev && !style;
   const lineStyle = wordsLead ? "fade" : pickedFor(cueObj.index);
   const cs = cueStyle(lineStyle, csSince / ENTER, csUntil / EXIT, jitterFor(master, cueObj.index), resolvedColor, easeFn, springOn);
   // Occasional TRUE vertical accent: a short line reads sideways for a beat of
@@ -1682,7 +1715,9 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
 
 /** The entrance style for a cue, resolved the same way for it and its predecessor. */
 function pickedFor(cueIndex) {
-  return styleFor(master, cueIndex, style);
+  // `outline` (UI_STYLES) joins the automatic style pool only with
+  // --ui-motion / --look editorial; it can always be pinned with --style.
+  return styleFor(master, cueIndex, style, uiMotionOn ? ALL_STYLES : STYLES);
 }
 
 return (

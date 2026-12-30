@@ -1,30 +1,33 @@
-// check_ui_motion.mjs -- the UI-inspired text effects are wired everywhere that
-// has to agree, and the renderer stays frame-deterministic.
+// check_ui_motion.mjs -- the UI-library-inspired motion kit is wired end to end,
+// stays opt-in, and the renderer stays frame-deterministic.
 //
 // run:  node scripts/check_ui_motion.mjs
 //
 // WHY THIS EXISTS
 // ----------------
-// Word/letter animations live in three places that must agree:
+// Word/letter animations live in several places that must agree:
 //   1. WORD_ANIMS / LETTER_ANIMS in src/LyricOverlay.jsx      (the engine)
-//   2. AUTO_WORD_ANIMS / AUTO_LETTER_ANIMS                    (the auto pools)
-//   3. render.mjs's CLI whitelists (duplicated because render.mjs cannot
+//   2. AUTO_WORD_ANIMS / AUTO_LETTER_ANIMS                    (original pools)
+//   3. AUTO_WORD_ANIMS_UI / AUTO_LETTER_ANIMS_UI              (UI-motion pools)
+//   4. render.mjs's CLI whitelists (duplicated because render.mjs cannot
 //      import a .jsx module in node)
 // A name added to one and not another either rejects the flag or silently never
-// plays. The script also checks that every listed mode has a branch, that the
-// new options are plumbed through Root -> LyricOverlay -> render.mjs, and that
-// src/ contains no wall-clock or Math.random calls (everything must be a pure
-// function of the frame number).
+// plays. The UI-motion moves must stay OUT of the original auto pools (so a
+// command without --ui-motion / --look editorial renders as before), and the
+// --ui-motion behaviours must be gated in the places that implement them.
 
 import { readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { fileURLToPath } from "url";
+import { STYLES, UI_STYLES, ALL_STYLES } from "../src/animations.js";
+import { LOOKS } from "../src/looks.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const src = readFileSync(join(root, "src/LyricOverlay.jsx"), "utf8");
 const renderSrc = readFileSync(join(root, "render.mjs"), "utf8");
 const rootSrc = readFileSync(join(root, "src/Root.jsx"), "utf8");
 const looksSrc = readFileSync(join(root, "src/looks.js"), "utf8");
+const titleSrc = readFileSync(join(root, "src/TitleCard.jsx"), "utf8");
 
 let fails = 0;
 const check = (cond, msg) => {
@@ -51,17 +54,23 @@ const section = (text, startMarker, endMarker) => {
 
 const WORD_ANIMS = strings(arrayBlock(src, "export const WORD_ANIMS = ["));
 const AUTO_WORD = strings(arrayBlock(src, "const AUTO_WORD_ANIMS = ["));
+const AUTO_WORD_UI = strings(arrayBlock(src, "const AUTO_WORD_ANIMS_UI = ["));
 const LETTER_ANIMS = strings(arrayBlock(src, "export const LETTER_ANIMS = ["));
 const AUTO_LETTER = strings(arrayBlock(src, "const AUTO_LETTER_ANIMS = ["));
+const AUTO_LETTER_UI = strings(arrayBlock(src, "const AUTO_LETTER_ANIMS_UI = ["));
 
 const wordStateBody = section(src, "export function wordState(", "function animatedWords");
 const letterStateBody = section(src, "export function letterState(", "function letterNodes");
 const letterNodesBody = section(src, "function letterNodes(", "export function cueStyle");
 
-console.log("=== new word animations (UI libraries) ===");
-for (const name of ["shiny", "blur-up", "echo", "depth", "gradient", "fuzzy"]) {
+const UI_WORD = ["shiny", "blur-up", "echo", "depth", "gradient", "fuzzy"];
+const UI_LETTER = ["splitflap", "fold"];
+
+console.log("=== UI word animations ===");
+for (const name of UI_WORD) {
   check(WORD_ANIMS.includes(name), `WORD_ANIMS includes ${name}`);
-  check(AUTO_WORD.includes(name), `AUTO_WORD_ANIMS includes ${name}`);
+  check(AUTO_WORD_UI.includes(name), `AUTO_WORD_ANIMS_UI includes ${name}`);
+  check(!AUTO_WORD.includes(name), `${name} is NOT in the original auto pool (stays opt-in)`);
   check(
     renderSrc.includes('"' + name + '"') &&
       (renderSrc.match(new RegExp("\\b" + name + "\\b", "g")) || []).length >= 2,
@@ -70,10 +79,11 @@ for (const name of ["shiny", "blur-up", "echo", "depth", "gradient", "fuzzy"]) {
   check(wordStateBody.includes(`mode === "${name}"`), `wordState has a branch for ${name}`);
 }
 
-console.log("\n=== new letter animations (UI libraries) ===");
-for (const name of ["splitflap", "fold"]) {
+console.log("\n=== UI letter animations ===");
+for (const name of UI_LETTER) {
   check(LETTER_ANIMS.includes(name), `LETTER_ANIMS includes ${name}`);
-  check(AUTO_LETTER.includes(name), `AUTO_LETTER_ANIMS includes ${name}`);
+  check(AUTO_LETTER_UI.includes(name), `AUTO_LETTER_ANIMS_UI includes ${name}`);
+  check(!AUTO_LETTER.includes(name), `${name} is NOT in the original auto pool (stays opt-in)`);
   check(
     renderSrc.includes('"' + name + '"') &&
       (renderSrc.match(new RegExp("\\b" + name + "\\b", "g")) || []).length >= 2,
@@ -104,6 +114,28 @@ for (const name of LETTER_ANIMS) {
 }
 check(true, "all letter modes are handled in letterState/letterNodes");
 
+console.log("\n=== line styles stay opt-in in the auto pool ===");
+check(UI_STYLES.includes("outline"), "UI_STYLES includes outline");
+check(!STYLES.includes("outline"), "outline is NOT in the original 18-style pool");
+check(ALL_STYLES.includes("outline"), "ALL_STYLES includes outline for --style validation");
+check(renderSrc.includes("ALL_STYLES.includes(style)"), "render.mjs validates --style against ALL_STYLES");
+check(src.includes("uiMotionOn ? ALL_STYLES : STYLES"), "auto style pool is extended only with uiMotion");
+
+console.log("\n=== --ui-motion gating ===");
+check(LOOKS.editorial.uiMotion === true, "editorial look turns uiMotion on");
+check(LOOKS.house.uiMotion === false, "house look keeps uiMotion off");
+check(rootSrc.includes("uiMotion: false"), "Root.jsx defaults uiMotion to false");
+check(renderSrc.includes('"--ui-motion"'), "render.mjs parses --ui-motion");
+check(
+  src.includes("const wordsLead = uiMotionOn && spans && anim !== \"off\" && !isPrev && !style"),
+  "one-entrance-per-container only when uiMotion is on"
+);
+check(src.includes("uiMotion ? AUTO_WORD_ANIMS.concat(AUTO_WORD_ANIMS_UI) : AUTO_WORD_ANIMS"), "auto word pool is extended only when uiMotion is on");
+check(src.includes("uiMotion ? AUTO_LETTER_ANIMS.concat(AUTO_LETTER_ANIMS_UI) : AUTO_LETTER_ANIMS"), "auto letter pool is extended only when uiMotion is on");
+check(src.includes("motion={uiMotionOn}"), "TitleCard receives motion={uiMotionOn}");
+check(titleSrc.includes("motion = false") && titleSrc.includes("? titleChars.map("), "TitleCard keeps the plain title unless motion is on");
+check(src.includes("uiMotion ? (") && src.includes("</svg>"), "word underline has a flat fallback unless uiMotion is on");
+
 console.log("\n=== --upcoming-dim wiring ===");
 check(rootSrc.includes("upcomingDim: 0"), "Root.jsx has a default upcomingDim: 0");
 check(looksSrc.includes("upcomingDim: 0.14"), "editorial look sets upcomingDim: 0.14");
@@ -129,5 +161,5 @@ for (const file of readdirSync(join(root, "src"))) {
 }
 check(true, "no wall-clock, timer or Math.random calls in src/");
 
-console.log(fails ? `\n${fails} problem(s).` : "\nthe UI motion kit is wired end to end and stays deterministic.");
+console.log(fails ? `\n${fails} problem(s).` : "\nthe UI motion kit is wired end to end, opt-in, and deterministic.");
 process.exit(fails ? 1 : 0);

@@ -162,8 +162,9 @@ cues (0-based indices).
 ### How words animate
 
 - `--word-anim auto` - a different move for every word (bounce, glow, flip,
-  jelly, slide, karaoke, fill, shiny, blur-up, echo, depth, gradient, fuzzy,
-  ...), never the same one twice in a row inside a line.
+  jelly, slide, karaoke, fill, ...; with `--ui-motion` / `--look editorial`
+  also shiny, blur-up, echo, depth, gradient, fuzzy), never the same one twice
+  in a row inside a line.
 - `--word-anim karaoke` - the classic follow-along highlight.
 - `--word-anim shiny` - a light sweep across the glyphs (paint-only).
 - `--word-anim gradient` - a warm highlight band travelling across the glyphs.
@@ -219,6 +220,7 @@ cues (0-based indices).
 | `--style <name>` | Pin every line to one animation: fade, rise, pop, slide-left, slide-right, typewriter, blur-in, zoom-through, glow, bounce, swing, flip, drop, squash, spin, wave, float, mask, outline. |
 | `--look <name>` | Named preset bundle: `house` (original baseline) or `editorial` (redesign, alias `redesign`). |
 | `--spring` | Use damped-spring settling for bounce/pop/jelly/squash (on in `editorial`). |
+| `--ui-motion` | Enable the UI-library-inspired redesign behaviours (extended auto pools, one entrance per container, hand-drawn underline, animated title card, outline in the auto style pool). On in `editorial`; off by default so previous renders are unchanged. |
 | `--upcoming-dim <n>` | Opacity of words not sung yet, 0..0.5 (default 0 = hidden; `editorial` uses 0.14). |
 | `--batch <dir>` | Render every audio file in a folder that has a matching `.lrc` (same base name). |
 
@@ -229,7 +231,11 @@ cues (0-based indices).
 Built from the motion & anti-slop rules in the open design-skill repos
 (`emilkowalski/skills`, `pbakaus/impeccable`, `prathameshagrawal/design-anti-slop`,
 `LeoStehlik/no-slop-ui`, `agshinrajabov/no-slop-design`, `Nutlope/hallmark`,
-`flohoeller/affectui`) and applied to the renderer's primitives. It sets:
+`flohoeller/affectui`) and applied to the renderer's primitives. Full notes,
+source mapping, gating and verification: [`docs/UI-MOTION.md`](docs/UI-MOTION.md).
+The redesign behaviours are opt-in via `--look editorial` (which sets
+`--ui-motion`) or `--ui-motion` alone; without either, the previous pipeline
+renders as before. It sets:
 
 | Option | Value | Why |
 |---|---|---|
@@ -346,6 +352,7 @@ Details: [`docs/FONTS.md`](docs/FONTS.md).
 | File | What is in it |
 |---|---|
 | [`docs/DESIGN-GUIDE.md`](docs/DESIGN-GUIDE.md) | Everything learned about making these videos look good: rules, colors, motion, measurements from the reference video, roadmap. **Read this before restyling.** |
+| [`docs/UI-MOTION.md`](docs/UI-MOTION.md) | The UI-library-inspired motion kit and editorial redesign: sources, rules extracted, flags, gating, files, verification. |
 | [`docs/FONTS.md`](docs/FONTS.md) | Font details and the legacy-font path. |
 | [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md) | Why Remotion, performance findings, animation guidance, Remotion traps. |
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | Reference video measurements. |

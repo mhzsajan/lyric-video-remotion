@@ -195,13 +195,15 @@ the whole song; `outline` strokes the glyph first and fills it in.)
 **Word animations:** off, reveal, karaoke, pulse, bounce, shake, wave, jelly,
 flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp,
 slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch, in-left,
-in-right, in-top, in-bottom, swirl, rubber, flicker, fill, shiny, blur-up,
-echo, depth, gradient, fuzzy,
+in-right, in-top, in-bottom, swirl, rubber, flicker, fill,
 **auto** (a different move per word, never twice in a row within a line).
+With `--ui-motion` / `--look editorial` the auto pool also includes shiny,
+blur-up, echo, depth, gradient, fuzzy (all still selectable explicitly).
 
 **Letter animations:** off, fade, rise, pop, wipe, wave, bounce, flip, blur,
-swing, jumble, flicker, drop, decrypt, splitflap, fold, **auto** (each word
-gets its own move).
+swing, jumble, flicker, drop, decrypt, **auto** (each word gets its own move).
+With `--ui-motion` / `--look editorial` the auto pool also includes splitflap
+and fold.
 
 **Not-yet-sung words:** `--upcoming-dim <0..0.5>` (default `0` = hidden). When
 set, words that have not arrived yet render dimly in place so the line is
@@ -335,7 +337,10 @@ Priority order for making this noticeably better:
 
 The redesign is the anti-slop / motion-polish guidance from the open design
 skills applied to the renderer's primitives. It is a bundle of defaults in
-`src/looks.js`; an explicit CLI flag always wins.
+`src/looks.js`; an explicit CLI flag always wins. **Full reference, source
+links, gating and verification: [`docs/UI-MOTION.md`](UI-MOTION.md).** All
+redesign behaviours are opt-in via `--look editorial` or `--ui-motion`; the
+default pipeline (and `--look house`) keeps the previous behaviour.
 
 | Option | Value | Source rule / reason |
 |---|---|---|

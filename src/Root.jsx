@@ -159,6 +159,11 @@ export const RemotionRoot = () => {
         // behaviour). Magic UI TextReveal idea: the editorial look shows the
         // rest of the line dimly so it can be read as it fills in.
         upcomingDim: 0,
+        // UI-motion redesign behaviours (extended auto pools, one entrance per
+        // container, hand-drawn underline, animated title card, outline in the
+        // auto style pool). Off by default; --ui-motion or --look editorial
+        // turns it on. See docs/UI-MOTION.md.
+        uiMotion: false,
       }}
       />
     </>

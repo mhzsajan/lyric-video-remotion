@@ -46,6 +46,7 @@ export const LOOKS = {
     titleCardOutro: false,
     spring: false,
     upcomingDim: 0,
+    uiMotion: false,
   },
 
   // The redesign. Every value is a decision, not a default:
@@ -82,6 +83,7 @@ export const LOOKS = {
     titleCardOutro: true,
     spring: true,
     upcomingDim: 0.14,
+    uiMotion: true,
   },
 };
 

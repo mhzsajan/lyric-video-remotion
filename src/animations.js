@@ -28,6 +28,8 @@ function hashString(str) {
   return h >>> 0;
 }
 
+// The original 18 line styles. This is the pool styleFor() draws from when
+// there is no UI-motion look, so default renders stay identical.
 export const STYLES = [
   "fade",
   "rise",
@@ -47,19 +49,26 @@ export const STYLES = [
   "wave",
   "float",
   "mask",
-  "outline",
 ];
+
+// Extra line styles added with the UI-motion redesign. They are available to
+// `--style <name>` always, but are only dealt into the automatic pool when
+// --ui-motion / --look editorial is on (keep the previous auto output intact).
+export const UI_STYLES = ["outline"];
+export const ALL_STYLES = [...STYLES, ...UI_STYLES];
 
 /**
  * Pick a style for one cue. Deterministic for a given (seed, index).
  * @param {string} seedText  master seed — usually the song title
  * @param {number} index     cue index
  * @param {string} [force]   pin every cue to one style
+ * @param {string[]} [pool]  automatic pool (default: the original STYLES)
  */
-export function styleFor(seedText, index, force) {
-  if (force && STYLES.includes(force)) return force;
+export function styleFor(seedText, index, force, pool = STYLES) {
+  if (force && ALL_STYLES.includes(force)) return force;
+  const list = pool && pool.length ? pool : STYLES;
   const rnd = seededRandom(hashString(String(seedText)) + index * 2654435761);
-  return STYLES[Math.floor(rnd() * STYLES.length) % STYLES.length];
+  return list[Math.floor(rnd() * list.length) % list.length];
 }
 
 /** Per-cue jitter so timings are not perfectly uniform frame to frame. */
