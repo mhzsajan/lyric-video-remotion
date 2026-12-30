@@ -9,6 +9,7 @@ import { TitleCard } from "./TitleCard.jsx";
 import { Background } from "./Background.jsx";
 import { buildBackgroundPlan, BG_STYLES, hexToRgb } from "./background.js";
 import { easingFor } from "./easing.js";
+import { clampRoamAnchor } from "./roam.js";
 import { AUDIO_FILE, LEGACY_FONT_FILE, LEGACY_FONT_FAMILY, FONT_FILE, FONT_FAMILY_NAME, ENERGY } from "./lyrics.generated.js";
 
 // RMS loudness (0..1) of the song, one value every 20 ms, when render.mjs ran
@@ -1400,6 +1401,28 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
   } else if (sizeMode === "word" && !spans) {
     size = fontSize;
   }
+
+  // Roam placement: the seeded anchor, clamped vertically so a wrapped,
+  // size-varied block stays inside the stage-safe band (and shrunk if it would
+  // not fit even there). Computed BEFORE the outgoing 0.8 scale and before
+  // `shown`, because the shrink has to apply to the font size and the anchor
+  // must stay the same when a cue becomes the previous line. See src/roam.js.
+  let roamAnchor = null;
+  if (g.kind === "roam") {
+    const p = positionFor(master, cueObj.index);
+    roamAnchor = clampRoamAnchor({
+      x: p.x,
+      y: p.y,
+      text: cueObj.text,
+      fontSize: size,
+      sizeVar: Number(sizeVar) || 0,
+      widthTable,
+      width: W_FRAME,
+      height: H_FRAME,
+      seed: master,
+      index: cueObj.index,
+    });
+  }
   if (isPrev) size *= g.prevScale;
 
   const content = spans
@@ -1412,10 +1435,11 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
       : cueObj.text;
 
   // Banded and centred placements have a bounded width, so they wrap and need
-  // the fit. Roam does not: its anchor is already chosen so a 60vw block fits,
-  // and fitting it would shrink roam relative to every other mode.
-  const bandWidth = g.kind === "roam" ? 60 : g.width;
-  const shown = g.kind === "roam" ? size : fit(cueObj.text, size, bandWidth);
+  // the fit. Roam is not fitted to the band -- its 56vw max width already
+  // bounds wrapping -- but it is shrunk only if the predicted wrapped block
+  // cannot fit the stage-safe band vertically (roamAnchor.scale, normally 1).
+  const shown =
+    g.kind === "roam" ? size * (roamAnchor ? roamAnchor.scale : 1) : fit(cueObj.text, size, g.width);
 
   const base = {
     fontFamily: FONT_FAMILY,
@@ -1461,15 +1485,12 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
 
   const box =
     g.kind === "roam"
-      ? (() => {
-          const p = positionFor(master, cueObj.index);
-          return {
-            position: "absolute",
-            left: p.x + "%",
-            top: p.y + "%",
-            transform: "translate(-50%, -50%)",
-          };
-        })()
+      ? {
+          position: "absolute",
+          left: roamAnchor.x + "%",
+          top: roamAnchor.y + "%",
+          transform: "translate(-50%, -50%)",
+        }
       : {
           position: "absolute",
           left: g.left + "vw",

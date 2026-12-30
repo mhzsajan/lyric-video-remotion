@@ -138,6 +138,11 @@ Every look is a flag on the command. Most of them are printed by running
 | `mix` | A shuffled plan of horizontal / vertical / center / roam, word or phrase at a time (see `--mix-block` / `--mix-plan`). |
 | `stack` | A stanza's lines pile up from the top of the screen downward (up to 4 lines). |
 
+In `roam`, the seeded anchor is x 28-72%, y 16-40%, and the block is vertically
+clamped against its predicted wrapped height so it always stays inside the
+stage-safe 4%-70% band (it shrinks only if a block could not fit there at all —
+see `src/roam.js`).
+
 `--mix-block <n>` = cues per presentation (default 8, minimum 4). A
 presentation is a placement plus word- or phrase-level timing.
 `--mix-plan "0-7:h-word,8-15:v-phrase,16+:*"` pins presentations for chosen

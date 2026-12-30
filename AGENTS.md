@@ -190,6 +190,10 @@ src/Background.jsx    Renders backgroundAt() as CSS gradients / SVG / spans.
 src/easing.js         EASINGS table (out default = original cubic ease-out,
                       strong-out, out-expo, out-back, in-out-cubic) + cubic-
                       bezier solver. Wired through --ease to all entrances.
+src/roam.js           clamps a roam anchor's Y against the predicted wrapped
+                      block height (per-word sizeFor + width model + available
+                      width min(56vw, (100-x)vw)); shrinks the font only if the
+                      block cannot fit the 4%-70% stage-safe band.
 ```
 
 **Docs**
@@ -211,6 +215,7 @@ src/easing.js         EASINGS table (out default = original cubic ease-out,
 | `scripts/check_letters.mjs [lrc]` | grapheme cases (`क्ष`, `नि`), lossless round-trip, size clamp |
 | `scripts/check_background.mjs` | background plan/deck, determinism, alpha bounds, beat pulse, corner mask |
 | `scripts/check_easing.mjs` | easing endpoints/ranges and that `out` equals the old cubic ease-out |
+| `scripts/check_roam.mjs` | roam anchor Y clamp keeps wrapped blocks inside the 4%-70% band; x-dependent width; shrink fallback |
 | `scripts/layout_encoder.py` | per-layout encoder, verified against `npttf2utf` |
 
 `src/lyrics.generated.js`, `public/`, `out/` are all gitignored — they are
@@ -779,6 +784,17 @@ a grey rectangle over the camera feed. `scripts/reference_survey.py` checks
     `try`: a `const` in the `try` is in its temporal dead zone in the `catch`,
     so the handler throws a `ReferenceError` while reporting the original
     problem.
+
+27. **An absolutely positioned box with `left` set and `right: auto` is only as
+    wide as the space to its right** (gotcha 27). The roam box is
+    `left: x%; maxWidth: 56vw; transform: translate(-50%,-50%)`, so the actual
+    wrapping width is `min(56vw, (100 - x)vw)` — at x = 66% that is 34vw, not
+    56vw. A height prediction that assumed 56vw under-counted wrapped lines and
+    a long Devanagari line at `--size-var 0.4` ran off the top of the frame at
+    y = 16%. `src/roam.js` now clamps the anchor Y against the predicted block
+    (per-word `sizeFor` scale, grapheme-floor widths, the x-dependent band) and
+    shrinks only when it cannot fit the 4%-70% stage-safe band.
+    `scripts/check_roam.mjs` asserts it.
 
 ## The shape of the roam audio bug, in one line
 

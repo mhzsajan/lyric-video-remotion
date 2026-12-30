@@ -160,6 +160,11 @@ the artist's hard end cut instead of the reference's fade-out.
   `--position top`); stack starts at 10% and steps down 1.6x the font size per
   line, up to 4 lines.
 - Roam x: 28-72% with `maxWidth: 56vw` -- wide scatter without clipping.
+  The anchor Y (16-40%) is clamped against the predicted wrapped block height
+  (`src/roam.js`), so a long line at `--size-var 0.4` can never run off the top
+  or bottom of the frame; the available width for wrapping is
+  `min(56vw, (100 - x)vw)` because the box is absolutely positioned with `left`
+  and `right: auto`.
 - Mix deals a shuffled deck of the eight presentations (horizontal / vertical /
   centre / roam, each in a word and a phrase unit), one per block of
   `--mix-block` cues (default 8; the house style above uses 4).
