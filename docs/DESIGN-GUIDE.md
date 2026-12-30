@@ -202,8 +202,8 @@ blur-up, echo, depth, gradient, fuzzy (all still selectable explicitly).
 
 **Letter animations:** off, fade, rise, pop, wipe, wave, bounce, flip, blur,
 swing, jumble, flicker, drop, decrypt, **auto** (each word gets its own move).
-With `--ui-motion` / `--look editorial` the auto pool also includes splitflap
-and fold.
+With `--ui-motion` / `--look editorial` the auto pool also includes splitflap,
+fold and roll.
 
 **Not-yet-sung words:** `--upcoming-dim <0..0.5>` (default `0` = hidden). When
 set, words that have not arrived yet render dimly in place so the line is

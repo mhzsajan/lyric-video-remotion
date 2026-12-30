@@ -22,6 +22,7 @@ are imported into this repo.
 | `https://x.com/maxinspo/status/2137854867913818434` | English version of the first list (9 items, includes affectUI) | Same as above |
 | `https://x.com/alexpursue/status/2137941809586389393` | The same anti-slop 10-repo list again | Same as above |
 | `https://www.scrolltide.co/components` | Scrolltide — a paid catalogue of 198 prompt-generated animated React UI components (Card 71, Button 40, Input 27, 3D 27, Navigation 16, Loader 8, Background 6, Text 3) | Only the text ideas (`Merci` per-grapheme reveals, `Pollen`, `Shear`); most of it is pointer/drag/hover-driven web UI |
+| `https://x.com/Ethanm876/status/2137854003677663562` | "If the pages Muse builds for you still look off, feed it these 11 sites" — 11 web design reference galleries/tools listed in section 8 | Site-by-site triage in section 8; the one reusable motion source is motionin.design (`roll` letter anim added) and affectUI's Motion page |
 
 **What cannot transfer literally:** pointer, hover, drag, scroll, focus,
 responsive layout, `backdrop-filter` refraction over live content, and
@@ -44,6 +45,7 @@ backdrop, and must be a pure function of the frame number.
 | `DavidHDev/react-bits` | Text animation mechanics | `shiny` (ShinyText), `gradient` (GradientText), `echo` (EchoText), `depth` (DepthText), `fuzzy` (FuzzyText), `blur-up` (BlurText), `splitflap` (SplitFlapText), `fold` (FoldText), `outline` line style (StrokeText) |
 | `magicuidesign/magicui` | Text animation mechanics | `shiny` (AnimatedShinyText), `gradient` (AnimatedGradientText), `blur-up` (BlurFade), `--upcoming-dim` (TextReveal), hand-drawn underline (Highlighter / rough-notation idea), `splitflap` (inspired by SplitFlapText-style glyph clatter) |
 | `flohoeller/affectui` | `motion/grid-background.tsx` | `grid` background style (drifting 1px grid, radial edge fade) |
+| `motionin.design` (via the Ethanm876 list) | Letter dice-roll titles (`Spring`, `Aster`), letter cascade with blur/scale/y (`Crema`, `Loupe`), split-flap caption (`Departures`), focus lens with size-only falloff and no blur (`Benchmark`), critically damped zero-bounce springs (`Revolver`), spring pose morphs (`Formation`, `Hardback`) | New letter anim `roll`; the rest map to existing `blur-up`, `fuzzy`, `splitflap`, `springOut`, and are listed as open work |
 | `gre/bezier-easing` | Cubic-bezier easing solver | `cubicBezier()` in `src/easing.js` (no dependency) |
 | `motiondivision/motion` | Spring & layout transitions | Concept only; `springOut()` is closed-form and frame-deterministic (no `motion` runtime added) |
 
@@ -98,8 +100,9 @@ letter-spacing). `echo`, `depth`, `fuzzy`, `shiny`, `gradient` are in the
 |---|---|---|
 | `splitflap` | React Bits SplitFlapText | clatters through Devanagari glyphs, settles left→right with vertical squash |
 | `fold` | React Bits FoldText | brief top-hinge `rotateX` unfold; kept small and short because of the shirorekha |
+| `roll` | motionin.design `Spring` / `Aster` | cube-roll `rotateX` from -90° at the bottom hinge with a soft overshoot; brief and small |
 
-Both are in the **UI-motion auto pool only**; `decrypt` was already there.
+All three are in the **UI-motion auto pool only**; `decrypt` was already there.
 
 ### 3.4 Line style
 
@@ -275,7 +278,37 @@ being evaluated. `python3 scripts/check_output.py` results were
 
 ---
 
-## 8. Open work / ideas for later
+## 8. Motion / design reference sites (from @Ethanm876's list)
+
+The post: *"If the pages Muse builds for you still look off, feed it these 11
+sites. The difference is wild."* — a list of inspiration/reference sites.
+Each was fetched and checked; nothing here is a runtime dependency.
+
+| # | Site | What it actually is | Useful for the lyric video? |
+|---|---|---|---|
+| 1 | [Recordmee.com](https://recordmee.com) | Design reference site ("flow design references"): browse full website designs by category (3D, Agency, AI Product, Finance, Food & Drink, Health & Wellness, Hotel & Travel, Industry, Portfolio, Product, Real Estate, SaaS); each design offers Next.js + Tailwind code, a copy prompt and a `design.md`. Daily inspiration on X @Recordmeee. Paid trial. | Indirect — layout/typography/composition references for title cards and overlay framing; not a motion source. |
+| 2 | [landdding.com](https://landdding.com) | Curated gallery of landing pages & website templates: ~2.8k designs, 2.6k designers, 40 categories, 5 platforms (Webflow, Framer, WordPress, Wix, Squarespace), daily updates, PRO tier. Part of the Azwedo tool family. | Indirect — landing-page hierarchy and type composition; not motion. |
+| 3 | [neaticons.com](https://neaticons.com) | 9,300 icons = 1,550 unique icons × 6 styles (Rounded/Sharp × Line/Solid, plus Duotone and Twotone), each with a hover animation as CSS/React. 201 free; paid Personal $49, Team $129, Company $349 one-time. MCP server for Claude Code/Cursor/Codex; `@neaticons/react` on npm. | Not really — this renderer is text/underline/glow only (no icons, no solid boxes on an Add/Screen plate). Useful only if a title-card mark is ever wanted. |
+| 4 | [recent.design](https://recent.design) | Design inspiration feed + jobs board. Sections: Design (All, Web, Interface, Branding, Motion, Illustration, Posters, Print), Launch Videos, Websites, OG Images, App Screenshots, App Icons; Tools, Skills, Jobs. | Indirect — the Motion and Launch Videos sections are good visual references for title-card/transition ideas. |
+| 5 | [shotreel.app](https://shotreel.app) | In-browser image → video studio with 184 loopable motion templates (3D image walls, 3D carousels, bento-grid animations, etc.), 16:9 / 9:16, background, loop length, text, logo, export MP4/WebM/GIF/PNG sequences up to 4K at 30/60 fps. Free: 21 templates at 720p, 5 exports/month. Pro: $29 lifetime (holiday price; $49 from Jan 2), commercial licence. | Tangential — good for social/promo clips made from lyric-video stills; not a frame-accurate LRC renderer and cannot replace Remotion. |
+| 6 | [cta.gallery](https://cta.gallery) | Curated gallery of call-to-action designs by industry and mode; categories: Button, Call-to-Buy, Download, Form, Modal/Pop-up, Navigation, Newsletter, Pricing/Subscription; CTA writing tips, templates. | No — a lyric video has no CTA/buttons. Useful only for promo pages around a video. |
+| 7 | [wonderlist.design](https://wonderlist.design) | 127 premium website designs in Figma (1,137 unique pages), PNG/SVG, MIT-licensed images/fonts. Lite $329 (25 designs), Pro $599, Business $999 (team). By Azwedo. | Indirect — layout/typography reference only. |
+| 8 | [motionin.design](https://motionin.design) | Motion & animation inspiration gallery of animated web sections, each with a detailed written spec (Free/Paid; categories Portfolio, Hero, Interactive, Product Showcase, Immersive; $9/mo for 3 sections or $99 lifetime founding rate; Modulify ecosystem). | **Most directly relevant.** Concrete techniques listed on it that map to lyrics: letter dice-roll (`Spring`, `Aster`) → new `roll` letter anim; letter cascade blur/scale/y (`Crema`, `Loupe`) → `blur-up`/`fuzzy`; split-flap caption clatter (`Departures`) → `splitflap`; focus lens with size-only falloff and no blur (`Benchmark`) → future focus-word mode; critically damped zero-bounce springs (`Revolver`) → `springOut` default; spring pose morphs (`Formation`, `Hardback`) → future line-morph. Pointer-dependent pieces (`Liquid Type`, cursor lens, drag galleries) do not transfer. |
+| 9 | [modulify.ai](https://modulify.ai) | AI website/app builder: prompt → landing page, website, dashboard or app with CMS, database, email/SMS, hosting, domains, SEO, analytics; MCP server/HTTP API; imports/migrates Webflow, Framer, Wix, Shopify, WordPress. Free plan, paid plans + AI credits. | Not a motion source. Relevant only if a future web UI for making lyric videos is hosted there. |
+| 10 | [theinternetdesigns.com](https://theinternetdesigns.com) | "The Internet Designs — UI Inspiration from X & Pinterest": curated UI design inspiration (landing pages, interfaces, motion, product design, branding, logos, illustration). | Indirect — visual inspiration for overlay/title-card typography and composition. |
+| 11 | [affectui.com](https://www.affectui.com) | 341 React components, screens, blocks, illustrations and motion effects for AI products/SaaS. Every item is one `.tsx` file with its styles inside — no Tailwind, no animation library; 75 items free (MIT), rest affectUI Pro $299 one-time; shadcn CLI or MCP. Motion page includes Apricot/Iris/Lagoon Gradient (WebGL), Blur Crossfade, Gradient Floor, Gradient Text, Grid Background, Number Ticker, Shimmer Loader, Text Reveal, Tilt Card. | **Directly relevant** — its Motion page is where `grid` (Grid Background), `gradient` (Gradient Text), `--upcoming-dim` (Text Reveal) and `shiny` (Shimmer Loader) come from. Interactive ones (Tilt Card, hover effects) do not transfer to video. |
+
+**Verdict:**
+- **Motion mechanics worth porting:** motionin.design, affectui.com (Motion page),
+  React Bits / Magic UI / Animate UI text effects, Bézier Easing / Motion (concepts).
+- **Visual/layout/type references:** Recordmee.com, landdding.com, recent.design,
+  theinternetdesigns.com, wonderlist.design.
+- **Peripheral:** neaticons.com (icons), cta.gallery (CTAs), shotreel.app
+  (image-to-video social clips), modulify.ai (site builder platform).
+
+---
+
+## 9. Open work / ideas for later
 
 - Weight the new word anims in `AUTO_WORD_ANIMS_UI` (currently one slot each)
   or split them into a `--word-anim-mix` config.
@@ -284,6 +317,9 @@ being evaluated. `python3 scripts/check_output.py` results were
 - More text mechanics from the same sources: slot-machine letters (Animate UI
   RollingText idea), morphing line transitions, true focus (blur non-current
   words), gradient text on the title card without per-letter stacking contexts.
+- From motionin.design: a "focus lens" word mode (current word full size/color,
+  others flat grey and smaller, no blur), spring pose morphs between line
+  placements, and liquid-weight emphasis if a variable font is ever added.
 - ~~`--upcoming-dim`~~ exists; artist approval pending on the 0.14 default.
 - Optional `docs/UI-MOTION.md` examples gallery (stills at word onsets).
 - Re-render the 3-minute demo after any pool/gating change and re-run the
@@ -291,7 +327,7 @@ being evaluated. `python3 scripts/check_output.py` results were
 
 ---
 
-## 9. Caveats
+## 10. Caveats
 
 - New auto-pool entries are deliberately excluded from the default pools;
   enabling `--ui-motion` or `--look editorial` changes the random sequence.

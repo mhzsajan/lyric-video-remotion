@@ -64,7 +64,7 @@ const letterStateBody = section(src, "export function letterState(", "function l
 const letterNodesBody = section(src, "function letterNodes(", "export function cueStyle");
 
 const UI_WORD = ["shiny", "blur-up", "echo", "depth", "gradient", "fuzzy"];
-const UI_LETTER = ["splitflap", "fold"];
+const UI_LETTER = ["splitflap", "fold", "roll"];
 
 console.log("=== UI word animations ===");
 for (const name of UI_WORD) {

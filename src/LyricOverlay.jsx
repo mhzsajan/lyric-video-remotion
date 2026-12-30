@@ -918,7 +918,7 @@ function animatedWords(text, opts) {
 export const LETTER_ANIMS = [
   "off", "fade", "rise", "pop", "wipe",
   "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop",
-  "decrypt", "splitflap", "fold",
+  "decrypt", "splitflap", "fold", "roll",
   "auto",
 ];
 
@@ -940,7 +940,7 @@ const AUTO_LETTER_ANIMS = [
 
 // Extra auto-pool letter moves from the UI-motion redesign. Only used when
 // --ui-motion / --look editorial is on.
-const AUTO_LETTER_ANIMS_UI = ["splitflap", "fold"];
+const AUTO_LETTER_ANIMS_UI = ["splitflap", "fold", "roll"];
 
 /** Visual state of one letter at time t, relative to its word's arrival. */
 export function letterState(mode, elapsed, letterIndex, beatHz = 1.5, easeFn = easeOut, springOn = false) {
@@ -997,6 +997,17 @@ export function letterState(mode, elapsed, letterIndex, beatHz = 1.5, easeFn = e
       opacity: clamp01(p * 3),
       transform: `perspective(600px) rotateX(${((1 - inE) * -75).toFixed(1)}deg)`,
       transformOrigin: "50% 0%",
+    };
+  }
+  if (mode === "roll") {
+    // motionin.design "Spring"/"Aster": the letter rides a cube rolling forward
+    // in 90-degree tilts with a soft overshoot. Brief and bounded -- per-letter
+    // geometry across a Devanagari word is only safe short and small.
+    const k = 1 - inE;
+    return {
+      opacity: clamp01(p * 3),
+      transform: `perspective(500px) rotateX(${((1 - inE) * -90).toFixed(1)}deg) translateY(${(k * 4).toFixed(2)}px)`,
+      transformOrigin: "50% 100%",
     };
   }
   if (mode === "blur") {

@@ -1057,8 +1057,8 @@ async function run(audioPath, lrcPath) {
   // strength; per-letter SIZE is clamped hard (0.12) because Devanagari's
   // shirorekha runs continuously across a word and bigger steps snap it in two.
   const LETTER_ANIM = pick("--letter-anim", "letterAnim", "off");
-  if (!["off", "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop", "decrypt", "splitflap", "fold", "auto"].includes(LETTER_ANIM)) {
-    console.error('  Unknown --letter-anim "' + LETTER_ANIM + '". Use off, fade, rise, pop, wipe, wave, bounce, flip, blur, swing, jumble, flicker, drop, decrypt, splitflap, fold or auto.');
+  if (!["off", "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop", "decrypt", "splitflap", "fold", "roll", "auto"].includes(LETTER_ANIM)) {
+    console.error('  Unknown --letter-anim "' + LETTER_ANIM + '". Use off, fade, rise, pop, wipe, wave, bounce, flip, blur, swing, jumble, flicker, drop, decrypt, splitflap, fold, roll or auto.');
     process.exit(1);
   }
   props.letterAnim = LETTER_ANIM;
