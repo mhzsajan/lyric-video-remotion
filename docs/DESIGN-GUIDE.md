@@ -172,19 +172,28 @@ the artist's hard end cut instead of the reference's fade-out.
 
 ## 8. Animation inventory
 
-**Line styles (18 in the pool):** fade, rise, pop, slide-left, slide-right,
+**Line styles (19 in the pool):** fade, rise, pop, slide-left, slide-right,
 typewriter, blur-in, zoom-through, glow, bounce, swing, flip, drop, squash,
-spin, wave, float, mask. (`--style` can only pin the first nine; the rest are
-chosen automatically.)
+spin, wave, float, mask, outline. (`--style <name>` pins any one of them for
+the whole song; `outline` strokes the glyph first and fills it in.)
 
 **Word animations:** off, reveal, karaoke, pulse, bounce, shake, wave, jelly,
 flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp,
 slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch, in-left,
-in-right, in-top, in-bottom, swirl, rubber, flicker, fill, **auto** (a
-different move per word, never twice in a row within a line).
+in-right, in-top, in-bottom, swirl, rubber, flicker, fill, shiny, blur-up,
+**auto** (a different move per word, never twice in a row within a line).
 
 **Letter animations:** off, fade, rise, pop, wipe, wave, bounce, flip, blur,
 swing, jumble, flicker, drop, decrypt, **auto** (each word gets its own move).
+
+**Easing:** `--ease out|strong-out|out-expo|out-back|in-out-cubic` (default
+`out` = the original cubic ease-out). `src/easing.js` holds the curves and the
+small cubic-bezier solver; every entrance uses the chosen curve.
+
+**Background layer (optional, off by default):** `--bg none|auto|grid|dots|
+stars|aurora|beams|waves`, `--bg-block`, `--bg-intensity`, `--bg-color`.
+`auto` deals a seeded shuffled deck of all six styles across blocks of
+`--bg-block` cues, so every style appears and neighbours never repeat.
 
 **Size:** `--size-mode word|phrase|off`, `--size-var 0..0.45` with
 small/normal/big buckets, `--letter-var 0..0.03`.
@@ -200,7 +209,58 @@ palette).
 
 ---
 
-## 9. Reproducible baseline command
+## 9. Animated backgrounds (optional, off by default)
+
+The background layer (`src/background.js` + `src/Background.jsx`) brings the
+animated-background mechanics of the open-source web libraries into the render:
+React Bits (DotGrid, DotField, GridMotion, FloatingLines, LineWaves, Waves,
+SoftAurora, Beams, SideRays, Particles), Magic UI (Animated Grid Pattern,
+Grid Pattern, Dot Pattern, Flickering Grid, Particles, Meteors, Light Rays,
+Animated Beam) and affectUI (`motion/grid-background.tsx`). They are **not
+imported** -- those components are driven by rAF/WebGL/scroll and the `motion`
+runtime; a video render must be a pure function of the frame number -- so the
+mechanics are reimplemented with CSS gradients, SVG polylines and seeded numbers.
+
+**Six styles, all frame-driven and seeded from the song title:**
+
+| `--bg` | Mechanism |
+|---|---|
+| `grid` | 1px line grid, diagonal drift one cell per loop, soft center glow, radial edge fade |
+| `dots` | seeded dot field (40-63 dots) in the upper 2/3, twinkling + beat pulse |
+| `stars` | seeded starfield (48-71 stars) slowly drifting + one seeded shooting star per 5-8 s |
+| `aurora` | 3-4 soft radial-gradient glow blobs (no blur filter), warm palette only |
+| `beams` | 2-4 thin gradient light beams sweeping from the top |
+| `waves` | 4-6 thin SVG sine polylines drifting horizontally |
+| `auto` | a seeded shuffled deck of ALL SIX, one per block of `--bg-block` cues (default 8); every style appears and neighbours never repeat |
+
+**Rules that keep it compatible with the stage output:**
+
+- **It is additive light, not an opaque background.** Because mp4 is keyed with
+  Add/Screen in Videosync2, every lit pixel adds to the camera feed. Every
+  element is sparse light on `#000000`; there are no filled panels and no
+  full-frame blur.
+- **Corners must stay exactly 0.** `EDGE_MASK` in `src/background.js` is a
+  radial mask whose ellipse reaches fully transparent before the corners
+  (tested geometrically in `scripts/check_background.mjs`), which is what
+  `scripts/check_output.py` samples to prove the plate is keyable.
+- **Intensity** is clamped to `0..0.5` (default 0.15). Above ~0.3 it competes
+  with the lyrics.
+- **Warm accents are sparse** (white is the default, ~18% of dots/stars / 1
+  aurora blob / 30% of beams use the warm part of the palette). No green.
+  `--bg-color "#rrggbb"` forces one colour.
+- **Beat / loudness aware:** `--bpm` + `--offset` drive the pulse; with
+  `--loudness`, `ENERGY` (RMS) makes the background breathe with the section.
+- **Rendered in BOTH return paths** of `LyricOverlay` -- before the first lyric
+  (where the title card lives) and during the song -- because an early return
+  that misses a side element is the exact failure of gotcha #15 in `AGENTS.md`.
+
+Title-card polish also lives here: the title reveals grapheme by grapheme with
+a travelling light highlight (`src/TitleCard.jsx`), and the word underline is
+a hand-drawn SVG stroke that draws on with the word (`src/LyricOverlay.jsx`).
+
+---
+
+## 10. Reproducible baseline command
 
 The current house style (Kancho Maya, Rajdhani Bold):
 
@@ -214,7 +274,7 @@ too).
 
 ---
 
-## 10. Recommendations / roadmap
+## 11. Recommendations / roadmap
 
 Priority order for making this noticeably better:
 
@@ -233,6 +293,7 @@ Priority order for making this noticeably better:
 6. **Masked line reveal** with matra padding -- `mask` exists as a line style;
    matra padding is the open part.
 7. **Outline-to-fill, chrome sweep, chromatic split, slot-machine letters.**
+   Outline-to-fill is done as `--style outline`; the rest are still open.
 8. **Presets** -- named JSON looks (`clean-white`, `primary-pop`, `newsprint`).
 9. **Per-song config in LRC metadata** (`[bpm:]`, `[mood:]`, `[seed:]`).
 10. **Contact-sheet stills** at word onsets for fast review.
@@ -242,9 +303,11 @@ Priority order for making this noticeably better:
 
 ---
 
-## 11. Stage checklist before delivering
+## 12. Stage checklist before delivering
 
 - Pure black background, no gray matte or gradient (Add/Screen keys on black).
+  When `--bg` is on, the animated layer must fade to pure black at the corners
+  (check with `scripts/check_background.mjs` and `scripts/check_output.py`).
 - Text weight heavy enough at wall distance; contrast >= 7:1.
 - Nothing important below ~70% height; nothing within 5% of the edges.
 - No flash exceeding 3 per second.
@@ -255,7 +318,7 @@ Priority order for making this noticeably better:
 
 ---
 
-## 12. For the next AI agent
+## 13. For the next AI agent
 
 1. Read this file and `AGENTS.md` first.
 2. Keep the LRC pair as timing truth and the hard end cut.

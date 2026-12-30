@@ -138,6 +138,17 @@ export const RemotionRoot = () => {
         // "transparent" renders an alpha overlay (mov); render.mjs passes
         // "#000000" for mp4 so the plate is keyable with Add/Screen blend.
         background: "transparent",
+        // Animated background layer (src/background.js). "none" keeps the pure
+        // black plate; a style name pins it ("grid" | "dots" | "stars" |
+        // "aurora" | "beams" | "waves"); "auto" deals a seeded shuffled deck of
+        // all six across blocks of bgBlock cues. Everything is frame-driven.
+        bg: "none",
+        bgBlock: 8,
+        bgIntensity: 0.15,
+        bgColor: "auto",
+        // Entrance easing curve (src/easing.js). "out" is the original cubic
+        // ease-out, so leaving it alone reproduces earlier renders exactly.
+        ease: "out",
       }}
       />
     </>

@@ -146,14 +146,20 @@ cues (0-based indices).
 ### How words animate
 
 - `--word-anim auto` - a different move for every word (bounce, glow, flip,
-  jelly, slide, karaoke, fill, ...), never the same one twice in a row inside a
-  line.
+  jelly, slide, karaoke, fill, shiny, blur-up, ...), never the same one twice
+  in a row inside a line.
 - `--word-anim karaoke` - the classic follow-along highlight.
+- `--word-anim shiny` - a light sweep across the glyphs (paint-only).
+- `--word-anim blur-up` - blur + rise + fade entrance.
 - `--letter-anim auto` - each word gets its own letter move.
 - `--letter-anim decrypt` - letters scramble and decode into place.
 - `--letter-var 0.03` - small per-letter size variation (capped, because
   Nepali's headline bar is continuous across a word).
 - `--size-mode word --size-var 0.4` - some words big, some small.
+- `--ease strong-out` - entrance easing curve (`out` is the original cubic
+  ease-out; also `out-expo`, `out-back`, `in-out-cubic`).
+- `--style outline` - outline first, then fill in (plus the other 18 line
+  styles; `--style` pins one for the whole song).
 
 ### Colors and sizes
 
@@ -165,6 +171,12 @@ cues (0-based indices).
 - `--background "#000000"` - frame background (default black for mp4,
   transparent for mov; white also works).
 - `--shadow "<css>"` - the glow/halo around text.
+- `--bg auto` - animated background layer (see "Animated backgrounds" below).
+  Also `--bg grid|dots|stars|aurora|beams|waves` to pin one style,
+  `--bg-block <n>` (default 8), `--bg-intensity <n>` (default 0.15, max 0.5),
+  `--bg-color auto|#rrggbb`.
+- `--ease strong-out` - entrance easing (`out` is the default; also `out-expo`,
+  `out-back`, `in-out-cubic`).
 
 ### Other useful flags
 
@@ -178,8 +190,50 @@ cues (0-based indices).
 | `--seed <text>` | Changes the random choices; the same seed gives the same video (default: the song title). |
 | `--title-card` / `--title-card-outro` | Show the song title (and band) from the `.lrc` at the start / repeat it at the end. |
 | `--format <mp4\|mov>` | `mp4` (default, black plate) or `mov` (ProRes 4444 with real alpha). |
-| `--style <name>` | Pin every line to one animation: fade, rise, pop, slide-left, slide-right, typewriter, blur-in, zoom-through, glow. |
+| `--style <name>` | Pin every line to one animation: fade, rise, pop, slide-left, slide-right, typewriter, blur-in, zoom-through, glow, bounce, swing, flip, drop, squash, spin, wave, float, mask, outline. |
 | `--batch <dir>` | Render every audio file in a folder that has a matching `.lrc` (same base name). |
+
+---
+
+## Animated backgrounds (optional, off by default)
+
+The mp4 has a **pure black plate** because Videosync2 keys it with Add/Screen.
+A background is therefore *sparse light on black*, never an opaque panel:
+lines, dots, soft gradients and thin waves that fade to exactly `#000000`
+before the frame corners (so the plate stays keyable). Everything is a pure
+function of the frame number and seeded from the song title, so the same song
+always renders the same video.
+
+| Style | Look | Playback |
+|---|---|---|
+| `grid` | slow drifting fine line grid with a soft center glow | CSS gradients |
+| `dots` | seeded dot field twinkling on the beat | up to 63 spans |
+| `stars` | drifting stars + an occasional shooting star every 5-8 s | up to 71 spans + meteor |
+| `aurora` | 3-4 soft warm radial glow blobs drifting slowly | CSS gradients |
+| `beams` | 2-4 thin light beams sweeping from the top | CSS gradients |
+| `waves` | 4-6 thin drifting sine lines | SVG polylines |
+| `auto` | a seeded shuffled deck of **all six** across blocks of `--bg-block` cues (default 8), neighbours never repeat | — |
+
+```bash
+# randomized backgrounds, all six styles in a seeded shuffled deck:
+node render.mjs "song.mp3" "song.remotion_start.lrc" --bg auto --bg-block 8 \
+  --bg-intensity 0.15 --ease strong-out --word-anim auto --letter-anim auto \
+  --no-audio --length 299.37 --out "out/song.mp4"
+```
+
+Notes:
+- `--bg` defaults to `none`, so existing renders are unchanged.
+- Below `--bg-intensity` ~0.1 the layer is nearly invisible; above ~0.3 it
+  starts to compete with the lyrics. The range is clamped to `0..0.5`.
+- `--bpm` / `--offset` make the twinkle/pulse land on the beat; `--loudness`
+  makes the background breathe with the section's RMS loudness.
+- Warm accents are sparse (mostly white) and come from the fixed palette — no
+  green. Pass `--bg-color "#FFB300"` to force one color.
+- Background styles change per block of cues in `auto`, so a style is held long
+  enough to read instead of flickering line to line.
+- The title card (`--title-card` / `--title-card-outro`) now animates per
+  grapheme with a light sweep; word underlines draw on like a hand-drawn
+  stroke. Both are frame-driven and paint-only (Devanagari-safe).
 
 ---
 

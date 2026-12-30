@@ -1,5 +1,7 @@
 import React from "react";
 import { titleCardWindow, outroCardWindow } from "./opener.js";
+import { splitGraphemes } from "./letters.js";
+import { hexToRgb } from "./background.js";
 
 /**
  * The opening and closing title cards, modelled on the reference video.
@@ -63,6 +65,23 @@ export function TitleCard({
   const settle = Math.min(1, elapsed / 0.8);
   const rise = (1 - settle) * 14;
 
+  // Title polish, all frame-driven from `elapsed`:
+  //   - every grapheme rises and fades in with a short stagger (React Bits
+  //     SplitText / Magic UI TextAnimate idea), split by grapheme so conjuncts
+  //     and pre-base matras survive;
+  //   - a light band sweeps across the letters (React Bits ShinyText / Magic UI
+  //     AnimatedShinyText), done by mixing each letter's colour toward white
+  //     with a soft glow rather than background-clip: text. A per-letter
+  //     transform creates a stacking context and the parent's clipped gradient
+  //     then paints nothing -- the whole title vanished, which is exactly the
+  //     kind of "animates, therefore invisible" bug this repo's docs warn about.
+  // It is only the TITLE, never a lyric line, so the lyric motion doctrine
+  // (one-shot entrances, hard-cut ends, no continuous motion on words) is
+  // untouched.
+  const titleChars = splitGraphemes(title);
+  const [cr, cg, cb] = hexToRgb(color);
+  const sweepPos = ((elapsed % 3.5) / 3.5) * (titleChars.length + 6) - 3;
+
   return (
     <div
       style={{
@@ -85,12 +104,40 @@ export function TitleCard({
           lineHeight: 1.15,
           textAlign: "center",
           padding: "0 6vw",
-          textShadow: "0 2px 18px rgba(0,0,0,.8), 0 0 60px rgba(0,0,0,.5)",
           opacity,
           transform: `translateY(${rise}px)`,
+          whiteSpace: "pre",
+          textShadow: "0 2px 18px rgba(0,0,0,.8), 0 0 60px rgba(0,0,0,.5)",
         }}
       >
-        {title}
+        {titleChars.map((ch, i) => {
+          if (ch.trim() === "") return <React.Fragment key={i}> </React.Fragment>;
+          const cp = Math.min(1, Math.max(0, (elapsed - i * 0.035) / 0.45));
+          const ce = 1 - Math.pow(1 - cp, 3);
+          const dist = Math.abs(i - sweepPos);
+          const hi = Math.max(0, 1 - dist / 3);
+          const mix = hi * hi;
+          const r = Math.round(cr + (255 - cr) * mix);
+          const g = Math.round(cg + (255 - cg) * mix);
+          const b = Math.round(cb + (255 - cb) * mix);
+          return (
+            <span
+              key={i}
+              style={{
+                display: "inline-block",
+                opacity: ce,
+                transform: `translateY(${((1 - ce) * 18).toFixed(2)}px)`,
+                color: `rgb(${r}, ${g}, ${b})`,
+                textShadow:
+                  hi > 0.05
+                    ? `0 0 ${(hi * 30).toFixed(1)}px rgba(255,255,255,${(hi * 0.8).toFixed(2)})`
+                    : undefined,
+              }}
+            >
+              {ch}
+            </span>
+          );
+        })}
       </div>
       {big && band ? (
         <div

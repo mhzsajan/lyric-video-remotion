@@ -36,6 +36,17 @@ import { fileURLToPath } from "node:url";
 // One source of truth: the style list comes from the renderer itself, so a new
 // style cannot be rejected by the CLI after it was added to the engine.
 import { STYLES } from "./src/animations.js";
+import { EASE_NAMES } from "./src/easing.js";
+import {
+  BG_MODES,
+  BG_INTENSITY_MAX,
+  BG_INTENSITY_DEFAULT,
+  BG_BLOCK_DEFAULT,
+  normalizeBgMode,
+  normalizeBgColor,
+  buildBackgroundPlan,
+  describeBackgroundPlan,
+} from "./src/background.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GENERATED = path.join(HERE, "src", "lyrics.generated.js");
@@ -793,6 +804,24 @@ async function run(audioPath, lrcPath) {
     }
     MIX = { block, spec: flag("--mix-plan") || "" };
   }
+
+  // Background options are validated here, before --report-only returns, for
+  // the same reason as --mix-block: a bad --bg or --bg-color should fail on
+  // the instant dry run rather than after a long render has started.
+  const BG_RAW = flag("--bg") || "none";
+  const BG = normalizeBgMode(BG_RAW);
+  if (!BG) {
+    console.error('  Unknown --bg "' + BG_RAW + '". Use ' + BG_MODES.join(", ") + ".");
+    process.exitCode = 1;
+    return;
+  }
+  const BG_COLOR = normalizeBgColor(flag("--bg-color") || "auto");
+  if (!BG_COLOR) {
+    console.error('  Unknown --bg-color "' + flag("--bg-color") + '". Use auto or a #rrggbb hex colour.');
+    process.exitCode = 1;
+    return;
+  }
+
   if (REPORT_ONLY) return;
 
   // --prepare-only is handled further down, once the props exist. It has to be
@@ -984,8 +1013,8 @@ async function run(audioPath, lrcPath) {
   // still keeping the line's own entrance/exit. "off" keeps whole-line
   // animation, which is the previous behaviour.
   const WORD_ANIM = flag("--word-anim") || "off";
-  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker", "fill", "auto"].includes(WORD_ANIM)) {
-    console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke, pulse, bounce, shake, wave, jelly, flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp, slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch or auto.');
+  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker", "fill", "shiny", "blur-up", "auto"].includes(WORD_ANIM)) {
+    console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke, pulse, bounce, shake, wave, jelly, flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp, slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch, in-left, in-right, in-top, in-bottom, swirl, rubber, flicker, fill, shiny, blur-up or auto.');
     process.exit(1);
   }
   props.wordAnim = WORD_ANIM;
@@ -1002,11 +1031,54 @@ async function run(audioPath, lrcPath) {
   props.letterVar = Number.isFinite(letterVarRaw)
     ? Math.min(Math.max(letterVarRaw, 0), 0.03)
     : 0;
+
+  // Easing curve for every entrance (src/easing.js). "out" is the original
+  // cubic ease-out, so leaving --ease off keeps existing renders identical.
+  const EASE_RAW = flag("--ease") || "out";
+  if (!EASE_NAMES.includes(EASE_RAW)) {
+    console.error('  Unknown --ease "' + EASE_RAW + '". Use ' + EASE_NAMES.join(", ") + ".");
+    process.exit(1);
+  }
+  props.ease = EASE_RAW;
   // mp4 has no alpha: paint the background black so Add/Screen blend keying
   // is exact. mov keeps a transparent background. --background overrides it,
   // e.g. white for a black-on-white look (pair with --color "#000000").
   props.background = FORMAT === "mov" ? "transparent" : "#000000";
   if (flag("--background")) props.background = flag("--background");
+
+  // Animated background layer. Default "none" keeps the pure black plate the
+  // reference look was measured against. "auto" deals a seeded shuffled deck of
+  // all six styles across blocks of --bg-block cues; a style name pins one.
+  // Frame-driven and masked to black at the edges, so Add/Screen keying still
+  // works (see src/background.js). BG and BG_COLOR were validated above, before
+  // --report-only returned.
+  props.bg = BG;
+  const bgBlockRaw = Number(flag("--bg-block"));
+  props.bgBlock = Number.isFinite(bgBlockRaw) && bgBlockRaw >= 1
+    ? Math.floor(bgBlockRaw)
+    : BG_BLOCK_DEFAULT;
+  const bgIntensityRaw = flag("--bg-intensity");
+  props.bgIntensity = bgIntensityRaw === null || bgIntensityRaw === undefined || bgIntensityRaw === ""
+    ? BG_INTENSITY_DEFAULT
+    : Math.min(Math.max(Number(bgIntensityRaw) || 0, 0), BG_INTENSITY_MAX);
+  props.bgColor = BG_COLOR;
+  if (BG !== "none") {
+    const bgPlan = buildBackgroundPlan({
+      seed,
+      cueCount: parsed.cues.length,
+      block: props.bgBlock,
+      mode: BG,
+    });
+    console.log(
+      "  bg        : " + BG +
+        (BG === "auto" ? " (block " + props.bgBlock + ")" : "") +
+        ", intensity " + props.bgIntensity +
+        ", color " + props.bgColor
+    );
+    if (BG === "auto") {
+      for (const line of describeBackgroundPlan(bgPlan)) console.log("    " + line);
+    }
+  }
   // The preview length cap lives in calculateMetadata, next to the rest of
   // the duration maths. It used to be a --frames range on the command line,
   // computed from a different number, and the two disagreed (see Root.jsx).
@@ -1249,17 +1321,27 @@ if (BATCH) {
       "    --size-mode <m>  word (vary each word) | phrase | off   (default word)",
       "    --size-var <n>   how far sizes vary, 0..0.45 (default 0.15 = +-15%)",
       "    --word-anim <m>  off (default) | reveal | karaoke | pulse | bounce |\n" +
-        "                     shake | wave | jelly | flip | slide | glow | auto (a\n" +
-        "                     different move per word)",
+        "                     shake | wave | jelly | flip | slide | glow | shiny |\n" +
+        "                     blur-up | auto (a different move per word)",
       "    --letter-anim <m>  off (default) | fade | rise | pop | wipe | wave |\n" +
         "                     bounce | flip | blur | swing | jumble | flicker",
       "    --letter-var <n>   per-letter size, 0..0.03 (clamped hard: the",
       "                      shirorekha is continuous across a word)",
+      "    --ease <name>    entrance easing: " + EASE_NAMES.join(" | ") +
+        "\n                     (default out; out = the original cubic curve)",
       "    --title-card / --title-card-outro",
       "    --color <#hex>   text colour",
       "    --background <c> frame background (default #000000 mp4 / transparent\n" +
         "                     mov). Use #FFFFFF with --color \"#000000\" for\n" +
         "                     black-on-white.",
+      "    --bg <style>     none (default) | auto | grid | dots | stars | aurora |\n" +
+        "                     beams | waves -- animated background layer. Frame-\n" +
+        "                     driven and masked to black at the edges, so the\n" +
+        "                     black plate still keys with Add/Screen. auto shuffles\n" +
+        "                     all six styles across blocks, seeded from the song.",
+      "    --bg-block <n>   cues per style in auto mode (default 8, min 1)",
+      "    --bg-intensity <n>  background strength, 0..0.5 (default 0.15)",
+      "    --bg-color <c>   auto | #rrggbb (default auto = white with warm accents)",
       "    --bpm <n>        song tempo; ties shake/glow/wave/drift to the beat",
       "    --offset <s>     seconds to the first beat (aligns the beat grid)",
       "    --loudness       measure the song's loudness so accents follow the\n" +

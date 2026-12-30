@@ -6,6 +6,9 @@ import { widthEm } from "./width-model.mjs";
 import { wordTimings } from "./word-timing.js";
 import { splitGraphemes, letterSizePct } from "./letters.js";
 import { TitleCard } from "./TitleCard.jsx";
+import { Background } from "./Background.jsx";
+import { buildBackgroundPlan, BG_STYLES, hexToRgb } from "./background.js";
+import { easingFor } from "./easing.js";
 import { AUDIO_FILE, LEGACY_FONT_FILE, LEGACY_FONT_FAMILY, FONT_FILE, FONT_FAMILY_NAME, ENERGY } from "./lyrics.generated.js";
 
 // RMS loudness (0..1) of the song, one value every 20 ms, when render.mjs ran
@@ -171,7 +174,7 @@ export const WORD_ANIMS = [
   "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp",
   "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch",
   "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker",
-  "fill",
+  "fill", "shiny", "blur-up",
   "auto",
 ];
 
@@ -190,12 +193,22 @@ const AUTO_WORD_ANIMS = [
   "karaoke", "drop", "drop", "in-top", "in-top", "slide-down", "slide-down",
   "slide-up", "in-bottom", "spin", "squash", "zoom", "blur", "tilt",
   "stamp", "typewriter", "flip-y", "glitch", "wobble", "in-left", "in-right",
-  "swirl", "rubber", "flicker", "fill", "fill",
+  "swirl", "rubber", "flicker", "fill", "fill", "shiny", "blur-up",
 ];
 
 // Whole-word accents are red/blue only (green/orange were too much on a full
 // word), with red twice as likely as blue.
 const WORD_ACCENTS = ["#FF2D2D", "#FF2D2D", "#0A84FF"];
+
+// Hand-drawn underline paths (viewBox 100x10). Three variants so the underline
+// does not look stamped on every word -- the rough-notation "underline" idea
+// from Magic UI's Highlighter, drawn as an SVG path whose dash offset follows
+// the word's arrival. Drawn, not placed, so it stays frame-exact.
+const UNDERLINE_PATHS = [
+  "M2 6.5 C 18 2.5, 34 8.5, 52 5.5 S 82 2.5, 98 6",
+  "M2 5.5 C 20 7.5, 36 2, 54 6 S 80 8, 98 4.5",
+  "M2 7 C 16 3, 38 7.5, 50 4.5 S 84 3, 98 6.5",
+];
 
 /**
  * Visual state of one word at time t.
@@ -208,7 +221,7 @@ const WORD_ACCENTS = ["#FF2D2D", "#FF2D2D", "#0A84FF"];
  * @param {object} st     line-level style, reused so the word matches the line
  * @param {number} [salt] word index, so shake/slide vary per word
  */
-export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5) {
+export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeFn = easeOut) {
   if (mode === "off" || !st) return { opacity: 1, transform: "" };
 
   // st carries the line's shadow/filter, which each word should keep; only the
@@ -218,20 +231,20 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5) {
   // the same move do not play it identically.
   const dur = 0.22 + pseudo(salt * 7 + 1) * 0.28;
   const local = clamp01((t - start) / dur);
-  const inE = easeOut(local);
+  const inE = easeFn(local);
   // Oscillations run at the beat rate so the motion matches the song's BPM.
   const omega = beatHz * Math.PI * 2;
 
   if (mode === "reveal") {
     // Rise into place quickly, then hold for the rest of the slot.
-    const rE = easeOut(clamp01((t - start) / 0.22));
+    const rE = easeFn(clamp01((t - start) / 0.22));
     return { ...st, opacity: rE, transform: `translateY(${(1 - rE) * 14}px)` };
   }
 
   if (mode === "karaoke") {
     // Brightest at the moment it lands, settling back after: this is what makes
     // the eye follow along the line.
-    const kE = easeOut(clamp01((t - start) / 0.18));
+    const kE = easeFn(clamp01((t - start) / 0.18));
     const hot = 1 - p;
     return {
       ...st,
@@ -242,11 +255,45 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5) {
 
   if (mode === "pulse") {
     // A small scale pop as the word lands, nothing after.
-    const pE = easeOut(clamp01((t - start) / 0.2));
+    const pE = easeFn(clamp01((t - start) / 0.2));
     return {
       ...st,
       opacity: pE,
       transform: `scale(${(0.9 + 0.1 * pE).toFixed(4)})`,
+    };
+  }
+
+  if (mode === "blur-up") {
+    // React Bits BlurText / Magic UI BlurFade: blur + rise + fade as one
+    // entrance. Paint-first (blur/opacity) with a small translate.
+    const k = 1 - inE;
+    return {
+      ...st,
+      opacity: clamp01(local * 2),
+      transform: `translateY(${(k * 18).toFixed(2)}px)`,
+      filter: `blur(${(k * 8).toFixed(2)}px)`,
+    };
+  }
+
+  if (mode === "shiny") {
+    // React Bits ShinyText / Magic UI AnimatedShinyText: a light band sweeps
+    // across the glyphs. Paint-only (gradient clipped to text), so the
+    // shirorekha is untouched -- the same technique as `fill` below.
+    const cycle = 1.6;
+    const sweep = ((((t - start) % cycle) + cycle) % cycle) / cycle;
+    const pos = (sweep * 100).toFixed(1);
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      textShadow: "none",
+      backgroundImage:
+        "linear-gradient(105deg, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.72) 40%, #FFFFFF 50%, rgba(255,255,255,0.72) 60%, rgba(255,255,255,0.72) 100%)",
+      backgroundSize: "220% 100%",
+      backgroundPosition: `${pos}% 0%`,
+      WebkitBackgroundClip: "text",
+      backgroundClip: "text",
+      color: "transparent",
+      WebkitTextFillColor: "transparent",
     };
   }
 
@@ -319,7 +366,7 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5) {
     // Paint-only neon pulse: safe for Devanagari at any strength. The pulse
     // decays after the first beat so the word settles instead of throbbing
     // forever.
-    const gE = easeOut(clamp01((t - start) / 0.2));
+    const gE = easeFn(clamp01((t - start) / 0.2));
     const hot = Math.max(0, 1 - (t - start) / 0.9);
     const pulse = (0.5 + 0.5 * Math.sin(t * omega)) * hot;
     return {
@@ -510,7 +557,7 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5) {
  */
 function animatedWords(text, opts) {
   const { seed, index, anim, sizeMode, sizeVar, t, cueTime, cueEnd,
-          letterAnim, letterSizeVar, colorMode, bpm, beatOffset } = opts;
+          letterAnim, letterSizeVar, colorMode, bpm, beatOffset, easeFn } = opts;
   const words = wordTimings({ text, time: cueTime, end: cueEnd });
   if (words.length === 0) return text;
 
@@ -580,7 +627,8 @@ function animatedWords(text, opts) {
       t,
       wm === "off" ? null : cueStyle(wordStyleFor(seed, index, i), 1, 0, 0),
       i,
-      beatHz
+      beatHz,
+      easeFn
     );
     // Sparse idle motion: most words hold perfectly still, but ~30% get a
     // small, varied drift (bob / sway / tilt / breathe) so the line feels alive
@@ -637,6 +685,8 @@ function animatedWords(text, opts) {
     const wordIn = clamp01((t - wordStart) / 0.25);
     const hasUnderline = pseudo(index * 29 + i * 13 + 5) < 0.5;
     const underlineColor = wordColor || "#ffffff";
+    const underlinePath =
+      UNDERLINE_PATHS[Math.floor(pseudo(index * 43 + i * 17 + 7) * 3) % 3];
     return (
       <React.Fragment key={i}>
         {i > 0 ? " " : null}
@@ -653,20 +703,32 @@ function animatedWords(text, opts) {
           }}
         >
           {hasUnderline ? (
-            <span
+            <svg
+              viewBox="0 0 100 10"
+              preserveAspectRatio="none"
               style={{
                 position: "absolute",
                 left: 0,
-                bottom: "-0.16em",
-                height: "2px",
-                width: (wordIn * 100).toFixed(1) + "%",
-                background: underlineColor,
-                opacity: 0.4,
-                borderRadius: "2px",
+                bottom: "-0.22em",
+                width: "100%",
+                height: "0.16em",
+                overflow: "visible",
+                opacity: 0.55,
               }}
-            />
+            >
+              <path
+                d={underlinePath}
+                fill="none"
+                stroke={underlineColor}
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                pathLength="100"
+                strokeDasharray="100"
+                strokeDashoffset={(100 - wordIn * 100).toFixed(1)}
+              />
+            </svg>
           ) : null}
-          {wm === "fill" ? w.text : letterNodes(w.text, {
+          {wm === "fill" || wm === "shiny" ? w.text : letterNodes(w.text, {
             seed, wordIndex: index, letterIndexBase: i,
             // Per-letter SIZE only on some words. The shirorekha is continuous
             // across a word, so letters.js caps it at 3%; keeping it occasional
@@ -685,7 +747,7 @@ function animatedWords(text, opts) {
                 : letterAnim,
             t, wordStart, wordEnd: w.end,
             colorMode: colorKind === "letter" ? colorMode : null,
-            cueIndex: index, wordIdx: i, bpm,
+            cueIndex: index, wordIdx: i, bpm, easeFn,
           })}
         </span>
       </React.Fragment>
@@ -735,14 +797,14 @@ const AUTO_LETTER_ANIMS = [
 ];
 
 /** Visual state of one letter at time t, relative to its word's arrival. */
-export function letterState(mode, elapsed, letterIndex, beatHz = 1.5) {
+export function letterState(mode, elapsed, letterIndex, beatHz = 1.5, easeFn = easeOut) {
   if (mode === "off") return {};
 
   // Each letter trails the one before it slightly, so a word reads as
   // "unrolling" rather than every letter popping at once.
   const delay = letterIndex * 0.035;
   const p = clamp01((elapsed - delay) / 0.20);
-  const inE = easeOut(p);
+  const inE = easeFn(p);
 
   if (mode === "fade") return { opacity: inE };
   if (mode === "rise") {
@@ -820,7 +882,7 @@ export function letterState(mode, elapsed, letterIndex, beatHz = 1.5) {
  */
 function letterNodes(text, opts) {
   const { seed, wordIndex, letterIndexBase, letterSizeVar, letterAnim, t,
-          wordStart, colorMode, cueIndex, wordIdx, bpm } = opts;
+          wordStart, colorMode, cueIndex, wordIdx, bpm, easeFn } = opts;
   const sizeOn = Number(letterSizeVar) > 0;
   const animOn = letterAnim && letterAnim !== "off";
   const colorOn = !!colorMode;
@@ -891,7 +953,7 @@ function letterNodes(text, opts) {
           style.opacity = 0.9;
         }
       } else {
-        Object.assign(style, letterState(letterAnim, elapsed, i, beatHz));
+        Object.assign(style, letterState(letterAnim, elapsed, i, beatHz, easeFn));
       }
     }
     if (colorOn) {
@@ -915,10 +977,10 @@ function letterNodes(text, opts) {
  * Compute the visual state of one cue at time t.
  * Exported so the still/contact-sheet renderer can reuse it without React.
  */
-export function cueStyle(style, p, q, j) {
+export function cueStyle(style, p, q, j, baseColor = "#ffffff", easeFn = easeOut) {
   // p = 0..1 through the entrance, q = 0..1 through the exit, j = 0..1 jitter.
   // EXIT=0 means a hard cut at the cue end (respect the timed end exactly).
-  const inE = easeOut(p);
+  const inE = easeFn(p);
   const outE = EXIT > 0 ? easeIn(q) : (q > 0 ? 1 : 0);
   const opacity = Math.min(inE, outE);
   const s = { opacity, transform: "", filter: "", clipPath: undefined };
@@ -1006,6 +1068,15 @@ export function cueStyle(style, p, q, j) {
       s.clipPath = `inset(${((1 - inE) * 100).toFixed(1)}% 0 0 0)`;
       s.transform = `translateY(${((1 - inE) * 34).toFixed(1)}px)`;
       break;
+    case "outline": {
+      // React Bits StrokeText idea, outline -> fill. The stroke is solid from
+      // the start; the fill colour fades in from transparent to the line's own
+      // colour. Both are paint-only, so the shirorekha stays intact.
+      const [r, g, b] = hexToRgb(baseColor);
+      s.color = `rgba(${r}, ${g}, ${b}, ${clamp01(inE).toFixed(3)})`;
+      s.WebkitTextStroke = `${(2.2 - 0.6 * inE).toFixed(2)}px rgba(${r}, ${g}, ${b}, 0.9)`;
+      break;
+    }
     case "fade":
     default:
       break;
@@ -1013,11 +1084,12 @@ export function cueStyle(style, p, q, j) {
   return s;
 }
 
-export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm, beatOffset }) => {
+export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm, beatOffset, bg, bgBlock, bgIntensity, bgColor, ease }) => {
   const frame = useCurrentFrame();
   const { fps, width: W_FRAME, height: H_FRAME } = useVideoConfig();
   const t = frame / fps;
   const master = seed || "song";
+  const easeFn = easingFor(ease);
   const anim = WORD_ANIMS.includes(wordAnim) ? wordAnim : "off";
   const lAnim = LETTER_ANIMS.includes(letterAnim) ? letterAnim : "off";
 
@@ -1124,6 +1196,40 @@ const presentationAt = (cueIndex) => {
   return { id: place, place, unit: MODE_DEFAULT_UNIT, block: 0 };
 };
 
+// Animated background layer (src/background.js). Off by default: "none" keeps
+// the pure black plate the rest of the pipeline was measured against. "auto"
+// deals a seeded shuffled deck of all six styles across blocks of bgBlock cues.
+//
+// The layer is rendered in BOTH return paths -- the early one before the first
+// lyric (where the title card lives) and the main one. An early return that
+// forgets a side element is gotcha #15 in AGENTS.md, and the intro is exactly
+// where a background is most visible.
+const bgPlan = buildBackgroundPlan({
+  seed: master,
+  cueCount: cues.length,
+  block: Number(bgBlock) || 8,
+  mode: bg || "none",
+});
+const bgEntry =
+  (idx >= 0 ? bgPlan[idx] : bgPlan[0]) ||
+  { style: BG_STYLES.includes(String(bg)) ? String(bg) : "none", block: 0 };
+const bgLayer =
+  bgEntry.style !== "none" ? (
+    <Background
+      style={bgEntry.style}
+      t={t}
+      seed={master}
+      blockIndex={bgEntry.block}
+      intensity={bgIntensity}
+      color={bgColor}
+      bpm={bpm}
+      beatOffset={beatOffset}
+      energy={HAS_ENERGY ? energyAt(t) : 0.5}
+      width={W_FRAME}
+      height={H_FRAME}
+    />
+  ) : null;
+
 const frameStyle = {
   // "transparent" = alpha overlay (mov / ProRes 4444). A colour like
   // "#000000" = keyable plate for containers without alpha (mp4): the
@@ -1155,6 +1261,7 @@ const song = AUDIO_FILE ? <Audio src={staticFile(AUDIO_FILE)} /> : null;
 if (idx < 0) {
   return (
     <AbsoluteFill style={{ ...frameStyle, alignItems: "center", justifyContent: "center" }}>
+      {bgLayer}
       {song}
       {opener}
     </AbsoluteFill>
@@ -1298,7 +1405,7 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
   const content = spans
     ? animatedWords(cueObj.text, {
         seed: master, index: cueObj.index, anim, sizeMode, sizeVar, t,
-        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode, bpm, beatOffset,
+        cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode, bpm, beatOffset, easeFn,
       })
     : sizeMode === "word"
       ? wordSpans(cueObj.text, master, cueObj.index, Number(sizeVar) || 0, colorMode)
@@ -1334,7 +1441,7 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
   // ends, so its exit is held instead of cut at its own end.
   const csSince = opts.hold ? t - cueObj.time : since;
   const csUntil = opts.hold ? 1e9 : until;
-  const cs = cueStyle(pickedFor(cueObj.index), csSince / ENTER, csUntil / EXIT, jitterFor(master, cueObj.index));
+  const cs = cueStyle(pickedFor(cueObj.index), csSince / ENTER, csUntil / EXIT, jitterFor(master, cueObj.index), resolvedColor, easeFn);
   // Occasional TRUE vertical accent: a short line reads sideways for a beat of
   // visual variety. Only centred, short lines qualify: the rotated block grows
   // to the line's width vertically, so a long line or a low band would overflow
@@ -1398,6 +1505,7 @@ function pickedFor(cueIndex) {
 
 return (
   <AbsoluteFill style={frameStyle}>
+    {bgLayer}
     {song}
 
     {/* The outgoing line is drawn first, so the current line paints over it in

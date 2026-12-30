@@ -182,6 +182,14 @@ src/letters.js        splitGraphemes() via Intl.Segmenter, letterSizePct(),
                       LETTER_SIZE_CAP = 0.03 (the measured shirorekha limit).
 src/parse-lrc.mjs     LRC -> cues {time, end, text}. Handles [mm:ss.xx]
                       repeated stamps on one line (chorus expansion).
+src/background.js     Pure background plan + per-frame state: six styles
+                      (grid, dots, stars, aurora, beams, waves), seeded
+                      "auto" deck, EDGE_MASK, beatPulse(). No React, testable.
+src/Background.jsx    Renders backgroundAt() as CSS gradients / SVG / spans.
+                      Masked radially so the frame corners are exactly black.
+src/easing.js         EASINGS table (out default = original cubic ease-out,
+                      strong-out, out-expo, out-back, in-out-cubic) + cubic-
+                      bezier solver. Wired through --ease to all entrances.
 ```
 
 **Docs**
@@ -201,6 +209,8 @@ src/parse-lrc.mjs     LRC -> cues {time, end, text}. Handles [mm:ss.xx]
 | `scripts/reference_survey.py <a> [b]` | encode recipe, background purity, roam extent, line heights, glow curve |
 | `scripts/check_word_timing.mjs [lrc]` | word ordering, bounds, reassembly, beat-anchor clamping |
 | `scripts/check_letters.mjs [lrc]` | grapheme cases (`क्ष`, `नि`), lossless round-trip, size clamp |
+| `scripts/check_background.mjs` | background plan/deck, determinism, alpha bounds, beat pulse, corner mask |
+| `scripts/check_easing.mjs` | easing endpoints/ranges and that `out` equals the old cubic ease-out |
 | `scripts/layout_encoder.py` | per-layout encoder, verified against `npttf2utf` |
 
 `src/lyrics.generated.js`, `public/`, `out/` are all gitignored — they are
@@ -347,6 +357,44 @@ why **size is per-word** and animation can safely be per-letter.
 > Gotcha #8 says size is per WORD, never per letter. That is still the rule —
 > the letter layer can only reach 0.03, which is the measured point at which
 > the headline starts to look broken.
+
+## Animated background, easing and extra paints
+
+```bash
+--bg none|auto|grid|dots|stars|aurora|beams|waves   # default none
+--bg-block <n>       # cues per style in auto (default 8, min 1)
+--bg-intensity <n>   # 0..0.5 (default 0.15)
+--bg-color auto|#rrggbb
+--ease out|strong-out|out-expo|out-back|in-out-cubic  # default out (unchanged)
+node scripts/check_background.mjs
+node scripts/check_easing.mjs
+```
+
+- **`--bg auto` is the "all randomized" look:** a seeded shuffled deck of all
+  six styles, one style per block of `--bg-block` cues; every style appears
+  before any repeats and neighbours never repeat. The same song always deals the
+  same deck (seeded from the title) and every element's position/size/phase is
+  seeded too.
+- **Add/Screen rules:** the background is NOT an opaque plate behind text —
+  every lit pixel is added over the camera feed. It is sparse light on
+  `#000000`: no filled panels, no full-frame blur, alphas capped well below the
+  text's. `EDGE_MASK` (`radial-gradient(ellipse 62% 62% at 50% 42%, ...)`)
+  reaches fully transparent before the corners, so `scripts/check_output.py`'s
+  corner purity check still passes. `scripts/check_background.mjs` asserts that
+  geometry.
+- **Both return paths:** `bgLayer` is rendered in the `idx < 0` early return
+  (title-card/intro) AND the main return. Forgetting the early one is gotcha
+  #15.
+- **New paints** (all paint-only, Devanagari-safe): word anims `shiny`
+  (React Bits ShinyText / Magic UI AnimatedShinyText light sweep) and
+  `blur-up`; line style `outline` (React Bits StrokeText outline-to-fill);
+  hand-drawn SVG underline (Magic UI Highlighter idea); title card grapheme
+  stagger + travelling highlight. `--ease` is wired through `wordState`,
+  `letterState` and `cueStyle`; default `out` is bit-identical to the old curve.
+- **No web animation libraries are imported.** React Bits / Magic UI / affectUI
+  / Motion / GSAP components are rAF/WebGL/scroll-driven and several need the
+  `motion` runtime or Tailwind; they cannot be trusted to render deterministically
+  frame-by-frame in Remotion. The mechanics were ported as pure functions.
 
 ## Transparency: what mp4 can and cannot do
 
@@ -801,11 +849,17 @@ current house style.
 song proven end to end. Run `--report-only` and inspect a frame before shipping
 either.
 
-**Not yet implemented** (all measured, see `docs/REFERENCE.md`): head and tail
-title cards, a white halo on *every* line (`glow` is one style in the pool, so
-most lines keep the default dark shadow). Wrapping to two lines already happens
-naturally via `maxWidth: 60vw` in roam mode — measured 2 lit bands on Allare's
-longest cue.
+**Not yet implemented** (all measured, see `docs/REFERENCE.md`): a white halo on
+*every* line (`glow` is one style in the pool, so most lines keep the default
+dark shadow). Head/tail title cards exist behind `--title-card` /
+`--title-card-outro` (now with grapheme stagger + light sweep). Wrapping to two
+lines already happens naturally via `maxWidth: 60vw` in roam mode — measured 2
+lit bands on Allare's longest cue.
+
+**Animated backgrounds** (`--bg auto`, default off) landed via
+`src/background.js` + `src/Background.jsx`: six seeded styles shuffled across
+blocks. Verified in this workspace by a preview render + per-style 1920x1080
+stills: corner sum(RGB) = 0 on all six, text stays legible.
 
 **Next up:** beat sync, via the `wordTimings(cue, { anchors })` seam.
 
