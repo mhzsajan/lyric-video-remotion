@@ -47,8 +47,10 @@ check(ed.ease === "strong-out", "editorial uses the strong ease-out curve");
 check(ed.spring === true, "editorial turns spring settling on");
 check(ed.titleCard === true && ed.titleCardOutro === true, "editorial shows both title cards");
 check(ed.bg === "auto", "editorial shuffles all backgrounds");
+check(ed.upcomingDim === 0.14, "editorial dims not-yet-sung words to 0.14");
 check(LOOKS.house.ease === "out" && LOOKS.house.spring === false, "house keeps the original easing and no spring");
 check(LOOKS.house.bg === "none", "house keeps the pure black plate");
+check(LOOKS.house.upcomingDim === 0, "house keeps upcoming words hidden");
 
 console.log("\n=== strong-out ===");
 check(Math.abs(EASINGS["strong-out"](0)) < 1e-9, "strong-out(0) = 0");

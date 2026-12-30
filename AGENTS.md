@@ -222,6 +222,7 @@ src/looks.js          Named preset bundles (house, editorial alias redesign).
 | `scripts/check_roam.mjs` | roam anchor Y clamp keeps wrapped blocks inside the 4%-70% band; x-dependent width; shrink fallback |
 | `scripts/check_look.mjs` | --look presets are valid/complete; springOut is bounded, deterministic and critically damped by default |
 | `scripts/check_ends_wiring.mjs` | ENDS_TEXT is written by render.mjs and passed by Root.jsx to parseLrc; timed ends beat estimates |
+| `scripts/check_ui_motion.mjs` | UI-inspired word/letter anims are in the engine, auto pools and CLI whitelists; no clock/random in src/ |
 | `scripts/layout_encoder.py` | per-layout encoder, verified against `npttf2utf` |
 
 `src/lyrics.generated.js`, `public/`, `out/` are all gitignored — they are
@@ -419,15 +420,27 @@ node scripts/check_ends_wiring.mjs
   (title-card/intro) AND the main return. Forgetting the early one is gotcha
   #15.
 - **New paints** (all paint-only, Devanagari-safe): word anims `shiny`
-  (React Bits ShinyText / Magic UI AnimatedShinyText light sweep) and
-  `blur-up`; line style `outline` (React Bits StrokeText outline-to-fill);
-  hand-drawn SVG underline (Magic UI Highlighter idea); title card grapheme
-  stagger + travelling highlight. `--ease` is wired through `wordState`,
-  `letterState` and `cueStyle`; default `out` is bit-identical to the old curve.
-- **No web animation libraries are imported.** React Bits / Magic UI / affectUI
-  / Motion / GSAP components are rAF/WebGL/scroll-driven and several need the
-  `motion` runtime or Tailwind; they cannot be trusted to render deterministically
-  frame-by-frame in Remotion. The mechanics were ported as pure functions.
+  (React Bits ShinyText / Magic UI AnimatedShinyText light sweep), `gradient`
+  (React Bits GradientText / Magic UI AnimatedGradientText band), `echo` and
+  `depth` (React Bits EchoText / DepthText via layered text-shadow), `fuzzy`
+  (React Bits FuzzyText), `blur-up` (BlurText / Magic UI BlurFade); letter
+  anims `splitflap` (React Bits SplitFlapText glyph clatter) and `fold`
+  (React Bits FoldText top-hinge); line style `outline` (React Bits StrokeText
+  outline-to-fill); hand-drawn SVG underline (Magic UI Highlighter idea); title
+  card grapheme stagger + travelling highlight.
+- **`--upcoming-dim <0..0.5>`** (default 0, editorial 0.14): Magic UI
+  `TextReveal` idea -- not-yet-sung words render dimly in place instead of
+  hidden. Implemented in `animatedWords()` before the word's animated span.
+- **No web animation libraries are imported.** React Bits / Magic UI /
+  Scrolltide / affectUI / Motion / GSAP components are rAF/WebGL/scroll/
+  pointer-driven and several need the `motion` runtime or Tailwind; they cannot
+  be trusted to render deterministically frame-by-frame in Remotion.
+- `--ease` is wired through `wordState`, `letterState` and `cueStyle`; default
+  `out` is bit-identical to the old curve.
+- **CLI whitelists are duplicated.** `WORD_ANIMS`/`LETTER_ANIMS` live in
+  `src/LyricOverlay.jsx`, but `render.mjs` cannot import a `.jsx` module in
+  node, so it carries its own list and error string. Add a new mode in BOTH
+  places and to the AUTO pools; `scripts/check_ui_motion.mjs` asserts all of it.
 
 ## Transparency: what mp4 can and cannot do
 

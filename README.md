@@ -162,13 +162,19 @@ cues (0-based indices).
 ### How words animate
 
 - `--word-anim auto` - a different move for every word (bounce, glow, flip,
-  jelly, slide, karaoke, fill, shiny, blur-up, ...), never the same one twice
-  in a row inside a line.
+  jelly, slide, karaoke, fill, shiny, blur-up, echo, depth, gradient, fuzzy,
+  ...), never the same one twice in a row inside a line.
 - `--word-anim karaoke` - the classic follow-along highlight.
 - `--word-anim shiny` - a light sweep across the glyphs (paint-only).
+- `--word-anim gradient` - a warm highlight band travelling across the glyphs.
+- `--word-anim echo` / `depth` - React Bits-style trailing echoes / stacked depth.
 - `--word-anim blur-up` - blur + rise + fade entrance.
+- `--word-anim fuzzy` - brief unstable jitter resolving to sharp.
 - `--letter-anim auto` - each word gets its own letter move.
 - `--letter-anim decrypt` - letters scramble and decode into place.
+- `--letter-anim splitflap` / `fold` - split-flap glyph clatter / top-hinge fold.
+- `--upcoming-dim 0.14` - show not-yet-sung words dimly so the line reads as it
+  fills in (editorial look; default 0 = hidden).
 - `--letter-var 0.03` - small per-letter size variation (capped, because
   Nepali's headline bar is continuous across a word).
 - `--size-mode word --size-var 0.4` - some words big, some small.
@@ -213,6 +219,7 @@ cues (0-based indices).
 | `--style <name>` | Pin every line to one animation: fade, rise, pop, slide-left, slide-right, typewriter, blur-in, zoom-through, glow, bounce, swing, flip, drop, squash, spin, wave, float, mask, outline. |
 | `--look <name>` | Named preset bundle: `house` (original baseline) or `editorial` (redesign, alias `redesign`). |
 | `--spring` | Use damped-spring settling for bounce/pop/jelly/squash (on in `editorial`). |
+| `--upcoming-dim <n>` | Opacity of words not sung yet, 0..0.5 (default 0 = hidden; `editorial` uses 0.14). |
 | `--batch <dir>` | Render every audio file in a folder that has a matching `.lrc` (same base name). |
 
 ---
@@ -234,6 +241,7 @@ Built from the motion & anti-slop rules in the open design-skill repos
 | `--mode`, `--mix-block` | `mix`, `4` | Same placement planning as the house style. |
 | `--word-anim`, `--letter-anim` | `auto`, `auto` | Different move per word/letter, never the same twice in a row in a line. |
 | `--letter-var` | `0.03` | The measured shirorekha cap. |
+| `--upcoming-dim` | `0.14` | Magic UI `TextReveal` idea: not-yet-sung words sit dimly so the line reads as it fills in. |
 | `--color` | `palette` | Sparse red/blue word accents and ≤2-colour letter runs. |
 | `--title-card`, `--title-card-outro` | both on | Title card shows the grapheme stagger + light sweep, and repeats at the end. |
 

@@ -1048,8 +1048,8 @@ async function run(audioPath, lrcPath) {
   // still keeping the line's own entrance/exit. "off" keeps whole-line
   // animation, which is the previous behaviour.
   const WORD_ANIM = pick("--word-anim", "wordAnim", "off");
-  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker", "fill", "shiny", "blur-up", "auto"].includes(WORD_ANIM)) {
-    console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke, pulse, bounce, shake, wave, jelly, flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp, slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch, in-left, in-right, in-top, in-bottom, swirl, rubber, flicker, fill, shiny, blur-up or auto.');
+  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker", "fill", "shiny", "blur-up", "echo", "depth", "gradient", "fuzzy", "auto"].includes(WORD_ANIM)) {
+    console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke, pulse, bounce, shake, wave, jelly, flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp, slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch, in-left, in-right, in-top, in-bottom, swirl, rubber, flicker, fill, shiny, blur-up, echo, depth, gradient, fuzzy or auto.');
     process.exit(1);
   }
   props.wordAnim = WORD_ANIM;
@@ -1057,8 +1057,8 @@ async function run(audioPath, lrcPath) {
   // strength; per-letter SIZE is clamped hard (0.12) because Devanagari's
   // shirorekha runs continuously across a word and bigger steps snap it in two.
   const LETTER_ANIM = pick("--letter-anim", "letterAnim", "off");
-  if (!["off", "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop", "decrypt", "auto"].includes(LETTER_ANIM)) {
-    console.error('  Unknown --letter-anim "' + LETTER_ANIM + '". Use off, fade, rise, pop, wipe, wave, bounce, flip, blur, swing, jumble, flicker or auto.');
+  if (!["off", "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop", "decrypt", "splitflap", "fold", "auto"].includes(LETTER_ANIM)) {
+    console.error('  Unknown --letter-anim "' + LETTER_ANIM + '". Use off, fade, rise, pop, wipe, wave, bounce, flip, blur, swing, jumble, flicker, drop, decrypt, splitflap, fold or auto.');
     process.exit(1);
   }
   props.letterAnim = LETTER_ANIM;
@@ -1079,6 +1079,11 @@ async function run(audioPath, lrcPath) {
   // Off by default so existing renders stay identical; the editorial look
   // turns it on.
   props.spring = flagOn("--spring", "spring", false);
+  // Dim opacity for not-yet-sung words (0 = hidden, the old behaviour).
+  const upcomingDimRaw = Number(pick("--upcoming-dim", "upcomingDim", 0));
+  props.upcomingDim = Number.isFinite(upcomingDimRaw)
+    ? Math.min(Math.max(upcomingDimRaw, 0), 0.5)
+    : 0;
   // mp4 has no alpha: paint the background black so Add/Screen blend keying
   // is exact. mov keeps a transparent background. --background overrides it,
   // e.g. white for a black-on-white look (pair with --color "#000000").
@@ -1372,6 +1377,8 @@ if (BATCH) {
         "                     bounce | flip | blur | swing | jumble | flicker",
       "    --letter-var <n>   per-letter size, 0..0.03 (clamped hard: the",
       "                      shirorekha is continuous across a word)",
+      "    --upcoming-dim <n>  opacity of words not sung yet, 0..0.5 (default 0 =",
+        "                     hidden; editorial look uses 0.14)",
       "    --ease <name>    entrance easing: " + EASE_NAMES.join(" | ") +
         "\n                     (default out; out = the original cubic curve)",
       "    --title-card / --title-card-outro",

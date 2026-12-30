@@ -175,7 +175,7 @@ export const WORD_ANIMS = [
   "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp",
   "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch",
   "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker",
-  "fill", "shiny", "blur-up",
+  "fill", "shiny", "blur-up", "echo", "depth", "gradient", "fuzzy",
   "auto",
 ];
 
@@ -195,6 +195,7 @@ const AUTO_WORD_ANIMS = [
   "slide-up", "in-bottom", "spin", "squash", "zoom", "blur", "tilt",
   "stamp", "typewriter", "flip-y", "glitch", "wobble", "in-left", "in-right",
   "swirl", "rubber", "flicker", "fill", "fill", "shiny", "blur-up",
+  "echo", "depth", "gradient", "fuzzy",
 ];
 
 // Whole-word accents are red/blue only (green/orange were too much on a full
@@ -575,6 +576,71 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
       transform: `translateX(${((f - 0.5) * 4).toFixed(2)}px)`,
     };
   }
+  if (mode === "echo") {
+    // React Bits EchoText: trailing copies of the word behind it, painted as
+    // layered text-shadows -- paint-only, so the shirorekha is untouched.
+    const gE = easeFn(clamp01((t - start) / 0.22));
+    const k = 1 - gE;
+    const dx = 9 + k * 14;
+    return {
+      ...st,
+      opacity: gE,
+      textShadow:
+        `${dx.toFixed(1)}px 0 0 rgba(255,255,255,${(0.42 * gE).toFixed(2)}), ` +
+        `${(dx * 2).toFixed(1)}px 0 0 rgba(255,255,255,${(0.18 * gE).toFixed(2)})`,
+    };
+  }
+  if (mode === "depth") {
+    // React Bits DepthText: stacked copies behind the face read as depth.
+    const gE = easeFn(clamp01((t - start) / 0.26));
+    const k = 1 - gE;
+    const layers = [];
+    for (let n = 1; n <= 4; n++) {
+      layers.push(
+        `${(-n * (2.2 + k * 2)).toFixed(1)}px ${(n * 1.4).toFixed(1)}px 0 ` +
+          `rgba(255,255,255,${(0.3 - n * 0.055).toFixed(2)})`
+      );
+    }
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      textShadow: layers.join(", "),
+      transform: `scale(${(0.94 + 0.06 * gE).toFixed(4)})`,
+    };
+  }
+  if (mode === "gradient") {
+    // React Bits GradientText / Magic UI AnimatedGradientText: a moving
+    // highlight band across the glyphs. Paint-only (clipped to text); the band
+    // uses one warm palette hue, never a rainbow.
+    const gE = easeFn(clamp01((t - start) / 0.2));
+    const sweep = ((((t - start) % 1.8) + 1.8) % 1.8) / 1.8;
+    return {
+      ...st,
+      opacity: gE,
+      textShadow: "none",
+      backgroundImage:
+        "linear-gradient(100deg, #FFFFFF 0%, #FFFFFF 36%, #FFB300 50%, #FFFFFF 64%, #FFFFFF 100%)",
+      backgroundSize: "220% 100%",
+      backgroundPosition: `${(sweep * 100).toFixed(1)}% 0%`,
+      WebkitBackgroundClip: "text",
+      backgroundClip: "text",
+      color: "transparent",
+      WebkitTextFillColor: "transparent",
+    };
+  }
+  if (mode === "fuzzy") {
+    // React Bits FuzzyText: a brief unstable jitter around the glyphs that
+    // resolves to sharp. Paint-first (opacity/blur), tiny translate.
+    const gE = easeFn(clamp01((t - start) / 0.3));
+    const n = pseudo(Math.floor(t * 24) * 7 + salt * 13);
+    const n2 = pseudo(Math.floor(t * 24) * 11 + salt * 5 + 1);
+    return {
+      ...st,
+      opacity: clamp01(gE * (0.6 + 0.4 * n)),
+      filter: `blur(${((1 - gE) * 1.2 + n * 0.5).toFixed(2)}px)`,
+      transform: `translate(${((n - 0.5) * 3).toFixed(2)}px, ${((n2 - 0.5) * 2).toFixed(2)}px)`,
+    };
+  }
 
   return { ...st, opacity: 1, transform: "" };
 }
@@ -588,7 +654,8 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
  */
 function animatedWords(text, opts) {
   const { seed, index, anim, sizeMode, sizeVar, t, cueTime, cueEnd,
-          letterAnim, letterSizeVar, colorMode, bpm, beatOffset, easeFn, springOn } = opts;
+          letterAnim, letterSizeVar, colorMode, bpm, beatOffset, easeFn, springOn,
+          upcomingDim } = opts;
   const words = wordTimings({ text, time: cueTime, end: cueEnd });
   if (words.length === 0) return text;
 
@@ -711,6 +778,26 @@ function animatedWords(text, opts) {
               WORD_ACCENTS.length
           ]
         : null;
+    // Magic UI TextReveal idea: words that are not sung yet can sit dimly in
+    // place instead of being invisible, so the line is readable as it fills in.
+    // Off by default (0) -- the editorial look sets 0.14.
+    if (upcomingDim > 0 && t < wordStart) {
+      return (
+        <React.Fragment key={i}>
+          {i > 0 ? " " : null}
+          <span
+            style={{
+              display: "inline-block",
+              ...(pct ? { fontSize: pct } : {}),
+              ...(wordColor ? { color: wordColor } : {}),
+              opacity: upcomingDim,
+            }}
+          >
+            {w.text}
+          </span>
+        </React.Fragment>
+      );
+    }
     // Occasional faint underline, like the reference video: seeded, so only
     // some words get one, and it draws on as the word arrives. At most one
     // boxed word per line.
@@ -760,7 +847,7 @@ function animatedWords(text, opts) {
               />
             </svg>
           ) : null}
-          {wm === "fill" || wm === "shiny" ? w.text : letterNodes(w.text, {
+          {wm === "fill" || wm === "shiny" || wm === "gradient" ? w.text : letterNodes(w.text, {
             seed, wordIndex: index, letterIndexBase: i,
             // Per-letter SIZE only on some words. The shirorekha is continuous
             // across a word, so letters.js caps it at 3%; keeping it occasional
@@ -808,7 +895,7 @@ function animatedWords(text, opts) {
 export const LETTER_ANIMS = [
   "off", "fade", "rise", "pop", "wipe",
   "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop",
-  "decrypt",
+  "decrypt", "splitflap", "fold",
   "auto",
 ];
 
@@ -825,7 +912,7 @@ const DECRYPT_POOL = [
 // / from above) are weighted up for top-down variety.
 const AUTO_LETTER_ANIMS = [
   "fade", "rise", "rise", "drop", "drop", "pop", "wipe", "wave", "bounce",
-  "flip", "blur", "jumble", "flicker", "decrypt",
+  "flip", "blur", "jumble", "flicker", "decrypt", "splitflap", "fold",
 ];
 
 /** Visual state of one letter at time t, relative to its word's arrival. */
@@ -873,6 +960,16 @@ export function letterState(mode, elapsed, letterIndex, beatHz = 1.5, easeFn = e
     return {
       opacity: inE,
       transform: `perspective(400px) rotateX(${((1 - inE) * 30).toFixed(1)}deg)`,
+    };
+  }
+  if (mode === "fold") {
+    // React Bits FoldText: the grapheme unfolds from its top hinge. Brief and
+    // bounded -- per-letter geometry across a Devanagari word is only safe
+    // while it is small and short-lived (see the shirorekha note above).
+    return {
+      opacity: clamp01(p * 3),
+      transform: `perspective(600px) rotateX(${((1 - inE) * -75).toFixed(1)}deg)`,
+      transformOrigin: "50% 0%",
     };
   }
   if (mode === "blur") {
@@ -985,6 +1082,19 @@ function letterNodes(text, opts) {
           );
           shown = DECRYPT_POOL[k % DECRYPT_POOL.length];
           style.opacity = 0.9;
+        }
+      } else if (letterAnim === "splitflap") {
+        // React Bits SplitFlapText: each grapheme clatters through random
+        // Devanagari glyphs and settles left to right, with a vertical squash.
+        // Same glyph pool as decrypt; the difference is the settle shape.
+        const p = clamp01((elapsed - i * 0.035) / 0.3);
+        if (p < 1) {
+          const k = Math.floor(
+            pseudo(i * 17 + Math.floor(elapsed * 22) * 3 + 5) * DECRYPT_POOL.length
+          );
+          shown = DECRYPT_POOL[k % DECRYPT_POOL.length];
+          style.opacity = 0.85;
+          style.transform = `scaleY(${(0.55 + 0.45 * p).toFixed(2)})`;
         }
       } else {
         Object.assign(style, letterState(letterAnim, elapsed, i, beatHz, easeFn, springOn));
@@ -1120,13 +1230,17 @@ export function cueStyle(style, p, q, j, baseColor = "#ffffff", easeFn = easeOut
   return s;
 }
 
-export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm, beatOffset, bg, bgBlock, bgIntensity, bgColor, ease, spring }) => {
+export const LyricOverlay = ({ cues, title, band, seed, style, fontSize, color, shadow, position, background, mode, sizeMode, sizeVar, wordAnim, letterAnim, letterVar, titleCard, titleCardOutro, mixBlock, mixPlanSpec, widthModel, bpm, beatOffset, bg, bgBlock, bgIntensity, bgColor, ease, spring, upcomingDim }) => {
   const frame = useCurrentFrame();
   const { fps, width: W_FRAME, height: H_FRAME } = useVideoConfig();
   const t = frame / fps;
   const master = seed || "song";
   const easeFn = easingFor(ease);
   const springOn = !!spring;
+  // Clamped here too (render.mjs already clamps it) so a direct props/still
+  // render cannot push upcoming words above half opacity and compete with the
+  // current word.
+  const upcomingDimSafe = Math.min(Math.max(Number(upcomingDim) || 0, 0), 0.5);
   const anim = WORD_ANIMS.includes(wordAnim) ? wordAnim : "off";
   const lAnim = LETTER_ANIMS.includes(letterAnim) ? letterAnim : "off";
 
@@ -1426,7 +1540,7 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
   // different hat.
   // Always use per-word spans when color mode is on so we can color per word/letter
   // (never whole sentence) and keep word movement.
-  const spans = !!colorMode || (unitIsWord && (anim !== "off" || lAnim !== "off" || Number(letterVar) > 0));
+  const spans = !!colorMode || upcomingDimSafe > 0 || (unitIsWord && (anim !== "off" || lAnim !== "off" || Number(letterVar) > 0));
 
   let size = fontSize;
   if (spans) {
@@ -1465,6 +1579,7 @@ function renderCue(cueObj, isPrev, life, opts = {}) {
     ? animatedWords(cueObj.text, {
         seed: master, index: cueObj.index, anim, sizeMode, sizeVar, t,
         cueTime: cueObj.time, cueEnd: cueObj.end, letterAnim: lAnim, letterSizeVar: letterVar, colorMode, bpm, beatOffset, easeFn, springOn,
+        upcomingDim: upcomingDimSafe,
       })
     : sizeMode === "word"
       ? wordSpans(cueObj.text, master, cueObj.index, Number(sizeVar) || 0, colorMode)

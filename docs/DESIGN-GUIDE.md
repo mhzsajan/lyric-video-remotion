@@ -196,10 +196,17 @@ the whole song; `outline` strokes the glyph first and fills it in.)
 flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp,
 slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch, in-left,
 in-right, in-top, in-bottom, swirl, rubber, flicker, fill, shiny, blur-up,
+echo, depth, gradient, fuzzy,
 **auto** (a different move per word, never twice in a row within a line).
 
 **Letter animations:** off, fade, rise, pop, wipe, wave, bounce, flip, blur,
-swing, jumble, flicker, drop, decrypt, **auto** (each word gets its own move).
+swing, jumble, flicker, drop, decrypt, splitflap, fold, **auto** (each word
+gets its own move).
+
+**Not-yet-sung words:** `--upcoming-dim <0..0.5>` (default `0` = hidden). When
+set, words that have not arrived yet render dimly in place so the line is
+readable as it fills in (Magic UI `TextReveal` idea). The editorial look sets
+`0.14`.
 
 **Easing:** `--ease out|strong-out|out-expo|out-back|in-out-cubic` (default
 `out` = the original cubic ease-out). `src/easing.js` holds the curves and the
@@ -342,6 +349,7 @@ skills applied to the renderer's primitives. It is a bundle of defaults in
 | `--letter-var` | `0.03` | Measured shirorekha cap. |
 | `--color` | `palette` | White first; one accent word per some lines; red > blue; no green. |
 | `--title-card`, `--title-card-outro` | both | Grapheme stagger + travelling light highlight, repeated at the end. |
+| `--upcoming-dim` | `0.14` | Not-yet-sung words are dimly visible instead of hidden (Magic UI TextReveal idea). |
 | `--shadow` | `0 4px 22px rgba(0,0,0,0.78), 0 0 54px rgba(0,0,0,0.42)` | Deeper, softer halo for the larger type. |
 
 What the source rules say that we deliberately do NOT apply:

@@ -155,6 +155,10 @@ export const RemotionRoot = () => {
         // Damped-spring settling for bounce/pop/jelly/squash (src/easing.js
         // springOut). Off by default; the editorial look turns it on.
         spring: false,
+        // Opacity for words that are not sung yet (0 = hidden, the old
+        // behaviour). Magic UI TextReveal idea: the editorial look shows the
+        // rest of the line dimly so it can be read as it fills in.
+        upcomingDim: 0,
       }}
       />
     </>
