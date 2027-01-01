@@ -1048,8 +1048,8 @@ async function run(audioPath, lrcPath) {
   // still keeping the line's own entrance/exit. "off" keeps whole-line
   // animation, which is the previous behaviour.
   const WORD_ANIM = pick("--word-anim", "wordAnim", "off");
-  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker", "fill", "shiny", "blur-up", "echo", "depth", "gradient", "fuzzy", "auto"].includes(WORD_ANIM)) {
-    console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke, pulse, bounce, shake, wave, jelly, flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp, slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch, in-left, in-right, in-top, in-bottom, swirl, rubber, flicker, fill, shiny, blur-up, echo, depth, gradient, fuzzy or auto.');
+  if (!["off", "reveal", "karaoke", "pulse", "bounce", "shake", "wave", "jelly", "flip", "slide", "glow", "drop", "swing", "spin", "squash", "zoom", "blur", "tilt", "skew", "stamp", "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch", "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker", "fill", "shiny", "blur-up", "echo", "depth", "gradient", "fuzzy", "sharpen", "highlight", "morph", "auto"].includes(WORD_ANIM)) {
+    console.error('  Unknown --word-anim "' + WORD_ANIM + '". Use off, reveal, karaoke, pulse, bounce, shake, wave, jelly, flip, slide, glow, drop, swing, spin, squash, zoom, blur, tilt, skew, stamp, slide-down, slide-up, typewriter, flip-y, scatter, wobble, glitch, in-left, in-right, in-top, in-bottom, swirl, rubber, flicker, fill, shiny, blur-up, echo, depth, gradient, fuzzy, sharpen, highlight, morph or auto.');
     process.exit(1);
   }
   props.wordAnim = WORD_ANIM;
@@ -1057,8 +1057,8 @@ async function run(audioPath, lrcPath) {
   // strength; per-letter SIZE is clamped hard (0.12) because Devanagari's
   // shirorekha runs continuously across a word and bigger steps snap it in two.
   const LETTER_ANIM = pick("--letter-anim", "letterAnim", "off");
-  if (!["off", "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop", "decrypt", "splitflap", "fold", "roll", "auto"].includes(LETTER_ANIM)) {
-    console.error('  Unknown --letter-anim "' + LETTER_ANIM + '". Use off, fade, rise, pop, wipe, wave, bounce, flip, blur, swing, jumble, flicker, drop, decrypt, splitflap, fold, roll or auto.');
+  if (!["off", "fade", "rise", "pop", "wipe", "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop", "decrypt", "splitflap", "fold", "roll", "typewriter", "auto"].includes(LETTER_ANIM)) {
+    console.error('  Unknown --letter-anim "' + LETTER_ANIM + '". Use off, fade, rise, pop, wipe, wave, bounce, flip, blur, swing, jumble, flicker, drop, decrypt, splitflap, fold, roll, typewriter or auto.');
     process.exit(1);
   }
   props.letterAnim = LETTER_ANIM;

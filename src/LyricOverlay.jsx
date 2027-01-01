@@ -176,6 +176,7 @@ export const WORD_ANIMS = [
   "slide-down", "slide-up", "typewriter", "flip-y", "scatter", "wobble", "glitch",
   "in-left", "in-right", "in-top", "in-bottom", "swirl", "rubber", "flicker",
   "fill", "shiny", "blur-up", "echo", "depth", "gradient", "fuzzy",
+  "sharpen", "highlight", "morph",
   "auto",
 ];
 
@@ -200,7 +201,10 @@ const AUTO_WORD_ANIMS = [
 // Extra auto-pool entries from the UI-motion redesign (React Bits / Magic UI
 // text animations). Only dealt into `auto` when --ui-motion / --look editorial
 // is on, so the original auto sequence is unchanged without it.
-const AUTO_WORD_ANIMS_UI = ["shiny", "blur-up", "echo", "depth", "gradient", "fuzzy"];
+const AUTO_WORD_ANIMS_UI = [
+  "shiny", "blur-up", "echo", "depth", "gradient", "fuzzy",
+  "sharpen", "highlight", "morph",
+];
 
 // Whole-word accents are red/blue only (green/orange were too much on a full
 // word), with red twice as likely as blue.
@@ -645,6 +649,44 @@ export function wordState(mode, start, end, t, st, salt = 0, beatHz = 1.5, easeF
       transform: `translate(${((n - 0.5) * 3).toFixed(2)}px, ${((n2 - 0.5) * 2).toFixed(2)}px)`,
     };
   }
+  if (mode === "sharpen") {
+    // FlowToken blurAndSharpen: blur fades away and the word comes into focus,
+    // with no translate -- it reads as focus rather than arrival.
+    const gE = easeFn(clamp01((t - start) / 0.26));
+    return {
+      ...st,
+      opacity: gE,
+      filter: `blur(${((1 - gE) * 5).toFixed(2)}px)`,
+    };
+  }
+  if (mode === "highlight") {
+    // FlowToken highlight / rough-notation highlight, adapted to the Add/Screen
+    // rule: NO solid box behind the text (a box glows as a rectangle over the
+    // camera feed). Instead the glyph itself flashes warm amber and settles to
+    // white, with a short warm glow that decays.
+    const gE = easeFn(clamp01((t - start) / 0.35));
+    const mix = 1 - gE;
+    const g = Math.round(179 + (255 - 179) * gE);
+    const b = Math.round(0 + 255 * gE);
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      color: `rgb(255, ${g}, ${b})`,
+      textShadow: `0 0 ${(10 + mix * 30).toFixed(1)}px rgba(255, 179, 0, ${(0.75 * mix).toFixed(2)})`,
+    };
+  }
+  if (mode === "morph") {
+    // Torph's classic morph: the new word settles from slightly smaller and
+    // blurred into place. Uses the damped spring when --spring is on.
+    const gE = springOn ? springOut(Math.max(0, t - start), 0.4, 1) : easeFn(local);
+    const k = 1 - gE;
+    return {
+      ...st,
+      opacity: clamp01(local * 3),
+      transform: `scale(${(0.94 + 0.06 * gE).toFixed(4)})`,
+      filter: `blur(${(k * 6).toFixed(2)}px)`,
+    };
+  }
 
   return { ...st, opacity: 1, transform: "" };
 }
@@ -918,7 +960,7 @@ function animatedWords(text, opts) {
 export const LETTER_ANIMS = [
   "off", "fade", "rise", "pop", "wipe",
   "wave", "bounce", "flip", "blur", "swing", "jumble", "flicker", "drop",
-  "decrypt", "splitflap", "fold", "roll",
+  "decrypt", "splitflap", "fold", "roll", "typewriter",
   "auto",
 ];
 
@@ -940,7 +982,7 @@ const AUTO_LETTER_ANIMS = [
 
 // Extra auto-pool letter moves from the UI-motion redesign. Only used when
 // --ui-motion / --look editorial is on.
-const AUTO_LETTER_ANIMS_UI = ["splitflap", "fold", "roll"];
+const AUTO_LETTER_ANIMS_UI = ["splitflap", "fold", "roll", "typewriter"];
 
 /** Visual state of one letter at time t, relative to its word's arrival. */
 export function letterState(mode, elapsed, letterIndex, beatHz = 1.5, easeFn = easeOut, springOn = false) {
@@ -1101,6 +1143,16 @@ function letterNodes(text, opts) {
   const base = wordIndex * 1000 + letterIndexBase * 100;
   const beatHz = Number(bpm) > 0 ? Number(bpm) / 60 : 1.5;
 
+  // TypewriterJS-style typing: graphemes appear left to right at a fixed rate
+  // and a blinking caret rides the last one. Letters not typed yet keep their
+  // space (opacity 0), so the word never reflows while it is typed.
+  const typing = letterAnim === "typewriter";
+  const typeStep = 0.055;
+  const typedCount = typing
+    ? Math.min(letters.length, Math.floor(Math.max(0, elapsed) / typeStep) + 1)
+    : letters.length;
+  const caretOn = (elapsed % 0.5) < 0.32;
+
   return letters.map((ch, i) => {
     const style = {};
     let shown = ch;
@@ -1109,7 +1161,10 @@ function letterNodes(text, opts) {
       if (pct) style.fontSize = pct;
     }
     if (animOn) {
-      if (letterAnim === "decrypt") {
+      if (letterAnim === "typewriter") {
+        style.opacity =
+          i >= typedCount ? 0 : clamp01((elapsed - i * typeStep) / 0.06);
+      } else if (letterAnim === "decrypt") {
         // Scramble each grapheme through random Devanagari shapes, resolving
         // left to right. The glyphs change on purpose, so the headline breaks
         // for a moment -- that IS the effect.
@@ -1141,16 +1196,32 @@ function letterNodes(text, opts) {
     if (colorOn) {
       style.color = colorAt(i);
     }
+    const caret =
+      typing && i === typedCount - 1 ? (
+        <span
+          style={{
+            display: "inline-block",
+            width: "0.08em",
+            height: "0.86em",
+            marginLeft: "0.06em",
+            verticalAlign: "-0.06em",
+            backgroundColor: "currentColor",
+            opacity: caretOn ? 1 : 0.25,
+          }}
+        />
+      ) : null;
     return (
-      <span
-        key={i}
-        style={{
-          display: "inline-block",
-          ...style,
-        }}
-      >
-        {shown}
-      </span>
+      <React.Fragment key={i}>
+        <span
+          style={{
+            display: "inline-block",
+            ...style,
+          }}
+        >
+          {shown}
+        </span>
+        {caret}
+      </React.Fragment>
     );
   });
 }

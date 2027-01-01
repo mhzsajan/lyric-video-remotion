@@ -171,9 +171,12 @@ cues (0-based indices).
 - `--word-anim echo` / `depth` - React Bits-style trailing echoes / stacked depth.
 - `--word-anim blur-up` - blur + rise + fade entrance.
 - `--word-anim fuzzy` - brief unstable jitter resolving to sharp.
+- `--word-anim sharpen` - blur fades away into focus (FlowToken blurAndSharpen).
+- `--word-anim highlight` - warm amber flash that settles to white (paint-only highlight).
+- `--word-anim morph` - scale/blur/fade settle (Torph classic morph, spring-aware).
 - `--letter-anim auto` - each word gets its own letter move.
 - `--letter-anim decrypt` - letters scramble and decode into place.
-- `--letter-anim splitflap` / `fold` / `roll` - split-flap glyph clatter / top-hinge fold / cube roll.
+- `--letter-anim splitflap` / `fold` / `roll` / `typewriter` - split-flap glyph clatter / top-hinge fold / cube roll / typing with a blinking caret.
 - `--upcoming-dim 0.14` - show not-yet-sung words dimly so the line reads as it
   fills in (editorial look; default 0 = hidden).
 - `--letter-var 0.03` - small per-letter size variation (capped, because

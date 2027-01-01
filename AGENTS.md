@@ -409,9 +409,9 @@ node scripts/check_ends_wiring.mjs
   words are the entrance. Phrase units and a pinned `--style` keep the full line
   animation.
 - **Extended auto pools** (only with `--ui-motion`): `shiny`, `blur-up`,
-  `echo`, `depth`, `gradient`, `fuzzy` words; `splitflap`, `fold`, `roll`
-  letters; `outline` in the auto line-style pool. Explicit flags work without
-  the gate.
+  `echo`, `depth`, `gradient`, `fuzzy`, `sharpen`, `highlight`, `morph` words;
+  `splitflap`, `fold`, `roll`, `typewriter` letters; `outline` in the auto
+  line-style pool. Explicit flags work without the gate.
 - **Spring (`springOut`, src/easing.js):** closed-form damped spring, frame-
   deterministic. Off by default so existing renders keep the old curves.
 - **Outgoing centre line exit** composes with `translateY(-50%)` (old code

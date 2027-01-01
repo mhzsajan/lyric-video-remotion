@@ -23,6 +23,7 @@ are imported into this repo.
 | `https://x.com/alexpursue/status/2137941809586389393` | The same anti-slop 10-repo list again | Same as above |
 | `https://www.scrolltide.co/components` | Scrolltide — a paid catalogue of 198 prompt-generated animated React UI components (Card 71, Button 40, Input 27, 3D 27, Navigation 16, Loader 8, Background 6, Text 3) | Only the text ideas (`Merci` per-grapheme reveals, `Pollen`, `Shear`); most of it is pointer/drag/hover-driven web UI |
 | `https://x.com/Ethanm876/status/2137854003677663562` | "If the pages Muse builds for you still look off, feed it these 11 sites" — 11 web design reference galleries/tools listed in section 8 | Site-by-site triage in section 8; the one reusable motion source is motionin.design (`roll` letter anim added) and affectUI's Motion page |
+| `https://x.com/awe0_io/status/2138540059800547777` | Chinese post: "If you want text on a web page to move, look at these 8 open-source libraries" — FlowToken, Torph, Rough Notation, React Text Transition, LineHoverStyles, OnScrollTypographyAnimations, ScrollBlurTypography, TypewriterJS | Library-by-library triage in section 9; adapted `sharpen`, `highlight`, `morph`, letter `typewriter` |
 
 **What cannot transfer literally:** pointer, hover, drag, scroll, focus,
 responsive layout, `backdrop-filter` refraction over live content, and
@@ -89,10 +90,13 @@ Supported by the "both return paths" rule: the layer renders in the
 | `depth` | React Bits DepthText | stacked offset `text-shadow` extrusion |
 | `fuzzy` | React Bits FuzzyText | brief unstable opacity/blur/translate resolving to sharp |
 | `blur-up` | React Bits BlurText, Magic UI BlurFade | blur + rise + fade entrance |
+| `sharpen` | FlowToken `blurAndSharpen` | blur 5px → 0 with fade in, no translate (reads as focus, not arrival) |
+| `highlight` | FlowToken `highlight` / rough-notation highlight | glyph flashes warm amber and settles to white with a decaying warm glow — no solid box behind the text (that would glow as a rectangle under Add/Screen) |
+| `morph` | Torph classic morph | settles from scale 0.94 + blur 6px + fade; uses the damped spring when `--spring` is on |
 
 All are paint-first and Devanagari-safe (no per-letter size change, no
-letter-spacing). `echo`, `depth`, `fuzzy`, `shiny`, `gradient` are in the
-**UI-motion auto pool only**.
+letter-spacing). `echo`, `depth`, `fuzzy`, `shiny`, `gradient`, `sharpen`,
+`highlight` and `morph` are in the **UI-motion auto pool only**.
 
 ### 3.3 Letter animations
 
@@ -101,8 +105,9 @@ letter-spacing). `echo`, `depth`, `fuzzy`, `shiny`, `gradient` are in the
 | `splitflap` | React Bits SplitFlapText | clatters through Devanagari glyphs, settles left→right with vertical squash |
 | `fold` | React Bits FoldText | brief top-hinge `rotateX` unfold; kept small and short because of the shirorekha |
 | `roll` | motionin.design `Spring` / `Aster` | cube-roll `rotateX` from -90° at the bottom hinge with a soft overshoot; brief and small |
+| `typewriter` | TypewriterJS | graphemes appear left to right at a fixed rate with a blinking caret riding the last one; untyped letters hold their space (opacity 0) so the word never reflows |
 
-All three are in the **UI-motion auto pool only**; `decrypt` was already there.
+All four are in the **UI-motion auto pool only**; `decrypt` was already there.
 
 ### 3.4 Line style
 
@@ -140,7 +145,8 @@ with `--ui-motion` / `--look editorial`.
 ### Opt-in behind `--ui-motion` or `--look editorial`
 
 - extended auto word/letter pools (`shiny`, `blur-up`, `echo`, `depth`,
-  `gradient`, `fuzzy`, `splitflap`, `fold`) and `outline` in the auto style pool
+  `gradient`, `fuzzy`, `sharpen`, `highlight`, `morph`; `splitflap`, `fold`,
+  `roll`, `typewriter`) and `outline` in the auto style pool
 - one entrance per container (`wordsLead`)
 - hand-drawn underline
 - animated title card (grapheme stagger + light sweep)
@@ -308,7 +314,31 @@ Each was fetched and checked; nothing here is a runtime dependency.
 
 ---
 
-## 9. Open work / ideas for later
+## 9. Text-motion library list (from @awe0_io's post)
+
+The post: *"If you want text on a web page to move, look at these 8 open-source
+libraries"* — all eight are MIT, all are web/React/DOM animation libraries
+driven by CSS keyframes, rAF, react-spring or scroll. Fetched and reviewed:
+
+| # | Repo | What it is | Verdict / what was used |
+|---|---|---|---|
+| 1 | [Ephibbs/flowtoken](https://github.com/Ephibbs/flowtoken) (~573★) | "A UI library to animate and style streaming LLM output": `AnimatedMarkdown` for React 18+, animations `fadeIn`, `blurIn`, `blurAndSharpen`, `slideUp`, `dropIn`, `slideInFromLeft`, `fadeAndScale`, `bounceIn`, `elastic`, `rotateIn`, `wave`, `typewriter`, `highlight`, `colorTransition`; word/char split; CSS keyframes | **Used:** `sharpen` (blurAndSharpen) and `highlight` (adapted paint-only — no solid box). Most others map to existing anims: fadeIn→`fade`, blurIn→`blur`/`blur-up`, slideUp→`slide-up`, dropIn→`drop`/`depth`, slideInFromLeft→`in-left`, fadeAndScale→`pulse`/`zoom`, bounceIn→`bounce`, elastic→`jelly`/`rubber`, rotateIn→`spin`, wave→`wave`, typewriter→`typewriter`, colorTransition→the emphasis/accent engine |
+| 2 | [lochie/torph](https://github.com/lochie/torph) (~1.7k★) | "Dependency-free animated text morphing component" for React/Vue/Svelte/vanilla; diffs old/new text and animates only the changed segment; plugins (blur, words, scramble, mask); numeric morph by place value; spring easing (`{ stiffness, damping }`) | **Used:** `morph` word anim (classic scale/blur/fade settle, spring-aware). Line-level morphing was NOT added: it needs the previous line alive, and the artist's hard cut at the timed end is a non-negotiable |
+| 3 | [rough-stuff/rough-notation](https://github.com/rough-stuff/rough-notation) (~9.8k★) | Hand-drawn annotations via Rough.js: `underline`, `box`, `circle`, `highlight`, `strike-through`, `crossed-off`, `bracket`; `annotationGroup`; 3.83 kb gzip | **Used as concept:** the hand-drawn SVG underline (three seeded wobble paths drawn on with `stroke-dashoffset`). Box/circle/strike are deliberately NOT added — DESIGN-GUIDE §2 rule 6 keeps it to text, underlines and glow, no boxes behind text |
+| 4 | [WinterCore/react-text-transition](https://github.com/WinterCore/react-text-transition) (~640★) | "Animate your text changes": react-spring-based vertical text swap, `direction` up/down, `delay`, `inline`, presets `default`, `gentle`, `wobbly`, `stiff`, `slow`, `molasses` | **Not adopted:** it is a live state-swap wrapper built on react-spring; in a video each line ends on a hard cut and there is no in-place text swap to animate |
+| 5 | [codrops/LineHoverStyles](https://github.com/codrops/LineHoverStyles) (~381★) | CSS-only line hover animations for links | **Used as concept:** draw-on underline (with `--ui-motion`); there is no hover in a video |
+| 6 | [codrops/OnScrollTypographyAnimations](https://github.com/codrops/OnScrollTypographyAnimations) (~362★) | On-scroll typography animation ideas (scroll-driven/GSAP demo) | **Not adopted directly:** scroll → time; existing stagger, mask and blur line styles cover the idea without adding scroll or GSAP |
+| 7 | [codrops/ScrollBlurTypography](https://github.com/codrops/ScrollBlurTypography) (~160★) | Blurry-text reveal on scroll, inspired by Rauno's blur reveal | **Covered:** `blur-up`, `sharpen`, `blur-in` and `mask` already do the blur/mask reveal; no new code |
+| 8 | [tameemsafi/typewriterjs](https://github.com/tameemsafi/typewriterjs) (~2.7k★) | `typewriter-effect`: strings, cursor, natural/random delay, deleteSpeed, loop, pauseFor, blinking cursor, `useGraphemeSplitter`, `mergeTextNodes`, `reserveSpace` | **Used:** new letter anim `typewriter` — graphemes appear left to right, blinking caret rides the last one, untyped letters hold their space (opacity 0) so the word never reflows. `useGraphemeSplitter` is already the repo's rule (`src/letters.js`, `Intl.Segmenter`) |
+
+**Net additions from this batch:** word anims `sharpen`, `highlight`, `morph`;
+letter anim `typewriter`. All are in the UI-motion auto pools only (enabled by
+`--ui-motion` / `--look editorial`), and all can be named explicitly without
+the gate.
+
+---
+
+## 10. Open work / ideas for later
 
 - Weight the new word anims in `AUTO_WORD_ANIMS_UI` (currently one slot each)
   or split them into a `--word-anim-mix` config.
@@ -327,7 +357,7 @@ Each was fetched and checked; nothing here is a runtime dependency.
 
 ---
 
-## 10. Caveats
+## 11. Caveats
 
 - New auto-pool entries are deliberately excluded from the default pools;
   enabling `--ui-motion` or `--look editorial` changes the random sequence.
